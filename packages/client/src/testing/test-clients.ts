@@ -670,23 +670,6 @@ export const seededClient: Client<{ readonly dialled: boolean }> = {
 };
 
 /**
- * Wraps a Client so that `known` and `inspect` hand back one shared object each,
- * overwritten on every call, as a Client caching its views might.
- * @param client - The Client.
- * @returns The same Client, sharing its views.
- */
-export const sharingViews = <State>(client: Client<State>): Client<State> => {
-  const knowledge = {};
-  const inspection = {};
-
-  return {
-    ...client,
-    inspect: (state) => Object.assign(inspection, client.inspect(state)),
-    known: (state) => Object.assign(knowledge, client.known(state)),
-  };
-};
-
-/**
  * A Client that steps the same in any process, but whose Knowledge names a User from a
  * value seeded when its module loads, so only a digest of Knowledge can tell two
  * processes apart.

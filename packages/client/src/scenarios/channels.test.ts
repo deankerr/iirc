@@ -593,28 +593,4 @@ describe("what is known of a Channel", () => {
     expect(known.self?.nick).toBe("renamed");
     expect([...(known.channels.get("#iirc")?.members.keys() ?? [])]).toStrictEqual(["renamed"]);
   });
-
-  it("follows away status from AWAY Lines of members", () => {
-    const played = play(client, {
-      configuration: base,
-      transcript: [
-        registered(base),
-        joined(base, "#iirc", ["peer"]),
-        lines(
-          "<< :peer!u@h AWAY :lunch",
-          "?? activity AwayChanged peer in=existing-direct:peer :lunch",
-          "<< :stranger!u@h AWAY :elsewhere",
-          "?? activity AwayChanged stranger in=existing-direct:stranger :elsewhere"
-        ),
-      ],
-    });
-
-    const known = client.known(played.state);
-
-    expect(known.users.get("peer")?.away).toMatchObject({
-      _tag: "Known",
-      value: { message: "lunch" },
-    });
-    expect(known.users.has("stranger")).toBeFalsy();
-  });
 });

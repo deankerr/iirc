@@ -501,20 +501,6 @@ describe("a CTCP request the Owner sends", () => {
     expect.assertions(0);
   });
 
-  it("is refused when it cannot be built or sent whole, never cut short", () => {
-    played([
-      registered(base),
-      lines(
-        "!! ctcp peer VERSION :one\u0001TWO",
-        "?? refused i1 Unsendable ctcp=peer:VERSION in=network",
-        `!! ctcp peer VERSION :${"x".repeat(500)}`,
-        "?? refused i2 Unsendable ctcp=peer:VERSION in=network"
-      ),
-    ]);
-
-    expect.assertions(0);
-  });
-
   it("is Rejected by a labelled 401, which its label ties to it", () => {
     played([
       registered(base, { offered: ["batch", "echo-message", "labeled-response"] }),

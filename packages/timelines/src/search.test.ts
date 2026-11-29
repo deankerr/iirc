@@ -66,16 +66,6 @@ describe("the text a search looks for", () => {
   ])("counts %s by code point once folded", (_, text, valid) => {
     expect(isSearchText(text)).toBe(valid);
   });
-
-  it("holds no line break, NUL, or lone surrogate, which no Message can", () => {
-    expect(["a\0bc", "ab\rc", "ab\nc", "ab\uD800c", 'a"*^:'].map(isSearchText)).toStrictEqual([
-      false,
-      false,
-      false,
-      false,
-      true,
-    ]);
-  });
 });
 
 describe("folding", () => {

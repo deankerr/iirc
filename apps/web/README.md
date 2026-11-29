@@ -296,7 +296,7 @@ The core decides and this package draws and does the I/O.
 | `src/page/` | Whether the Owner can see the page, what this device keeps, what lies over a compact screen, the history entries Back closes overlays by, and the Sidebar's width and whether it shows |
 | `src/theme/` | The theme and the text's size and font drawn, the fonts, importing and removing themes, and the Worker a theme is read in |
 | `src/ui/` | The theme's tokens, the one family of buttons with their tooltips, the icons, a password field that holds no value, the grip on a width the Owner drags, the modal overlay and popover every overlay is, and dates |
-| `src/testing/` | The fake Daemon, the test ports for uploading, notifying, and downloading, and the history Back is pressed in |
+| `src/testing/` | The history Back is pressed in |
 
 ### The runtime
 
@@ -430,7 +430,7 @@ The dev server proxies `/api` to a Daemon on `127.0.0.1:7667`, so the browser se
 
 ## Tests
 
-`bun run test` renders the Frontend in happy-dom against the fake Daemon in `src/testing/fake-daemon.ts`. The fake answers at the `fetch` level, so every test goes through the real `DaemonClient` and the API's own decoding. A test that turns on how long something lasted gives the runtime a clock it holds, and moves it.
+`bun run test` renders in happy-dom what needs no Daemon: a Preview's media, the page's history, dates and clocks, fonts, and the theme reader. The views and atoms that talk to a Daemon are not yet tested here.
 
 ## Not yet
 

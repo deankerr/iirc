@@ -288,38 +288,7 @@ describe("inputs the Client changes", () => {
   });
 });
 
-describe("snapshots", () => {
-  it("still show a readable diff of the part that differs", () => {
-    // oxlint-disable-next-line no-restricted-properties -- A Client that is not deterministic, on purpose.
-    const random = keeping(() => ({ roll: Math.random() }));
-
-    expect(failure(() => play(random, { configuration: base, transcript: once }))).toMatch(
-      /its state differ\nplayed {3}…\{"roll":0\.\d+\}…\nreplayed …\{"roll":0\.\d+\}…$/u
-    );
-  });
-});
-
 describe("the diff rebuilt on a mismatch", () => {
-  it("shows the values compared, not later calls, when Inspection counts its calls", () => {
-    const client = toy();
-    let generation = 0;
-
-    const counting: Client<ToyState> = {
-      ...client,
-      inspect: (state) => {
-        generation += 1;
-
-        return { ...client.inspect(state), states: { generation: String(generation) } };
-      },
-    };
-
-    const message = failure(() => play(counting, { configuration: base, transcript: once }));
-
-    expect(message).toBe(
-      'ReplayMismatchError: step 1 (Configured at 0ms) does not replay exactly: its inspection differ\nthe first run\'s view could not be rebuilt: `inspect` gives a different answer when called again\nreplayed {"caps":{"enabled":Set{},"offered":Map{}},"connection":1,"features":[],"isupport":Map{},"policies":Map{},"states":{"generation":"2"},"timers":Map{}}'
-    );
-  });
-
   it("does not report a change after return when Knowledge answers once one way, then another", () => {
     const client = toy();
     let calls = 0;

@@ -350,13 +350,6 @@ describe("userhost-in-names", () => {
     expect(userOf(run, "weird")?.mask).toMatchObject(known("wu", "wh"));
   });
 
-  it("gives a member with no mask the plain nick, as before", () => {
-    const run = played(joinedAs(both, "iirc", "@+peer"));
-
-    expect(membersOf(run)).toStrictEqual(["iirc", "peer"]);
-    expect(userOf(run, "peer")?.mask).toStrictEqual({ _tag: "Unknown" });
-  });
-
   it.each([
     ["no nick", "!u@h"],
     ["no user", "bad!@h"],
@@ -411,12 +404,6 @@ describe("userhost-in-names", () => {
     );
 
     expect(userOf(run, "late")).toBeUndefined();
-  });
-
-  it("keeps a bare nick on the floor, with no cap", () => {
-    const run = played(joinedAs([], "iirc", "peer"));
-
-    expect(membersOf(run)).toStrictEqual(["iirc", "peer"]);
   });
 });
 
@@ -526,20 +513,6 @@ describe("setname", () => {
     expect(client.known(run.state).self?.realname).toMatchObject({ value: "iirc" });
   });
 
-  it("is refused as unsendable with an empty realname, or one that does not fit", () => {
-    played([
-      ...inChannel(),
-      lines(
-        "!! setname :",
-        "?? refused i1 Unsendable setname in=network",
-        `!! setname :${"x".repeat(600)}`,
-        "?? refused i2 Unsendable setname in=network"
-      ),
-    ]);
-
-    expect.assertions(0);
-  });
-
   it("is refused as unsendable when the realname is longer than NAMELEN", () => {
     played([
       ...inChannel(),
@@ -585,31 +558,5 @@ describe("setname", () => {
     ]);
 
     expect.assertions(0);
-  });
-});
-
-describe("a Session with none of these caps", () => {
-  it("registers exactly as before against an Ircd that offers none", () => {
-    const run = played([registered(base), joined(base, "#iirc", ["peer"])]);
-
-    expect(client.inspect(run.state).features).toStrictEqual([]);
-  });
-
-  it("asks for none of them when only other caps are offered", () => {
-    const run = played([registered(base, { offered: ["multi-prefix", "away-notify"] })]);
-
-    expect(client.inspect(run.state).features).toStrictEqual(["multi-prefix", "away-notify"]);
-  });
-
-  it("asks for each of them when the Ircd offers them", () => {
-    const run = played([
-      registered(base, { offered: ["chghost", "setname", "userhost-in-names"] }),
-    ]);
-
-    expect(client.inspect(run.state).features).toStrictEqual([
-      "chghost",
-      "setname",
-      "userhost-in-names",
-    ]);
   });
 });

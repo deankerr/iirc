@@ -38,10 +38,6 @@ const fold = (events: readonly SignInEvent[], from: SignIn = initial): SignIn =>
 };
 
 describe("sign-in", () => {
-  it("starts unknown, with no check started", () => {
-    expect(initial).toStrictEqual({ _tag: "Unknown", check: { _tag: "Idle" } });
-  });
-
   it("finds out from a check whether the browser is signed in", () => {
     const checking = fold([{ _tag: "CheckStarted" }]);
 

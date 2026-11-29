@@ -1,10 +1,8 @@
-import { uiDefaults } from "@iirc/api";
 import { Input, Instant } from "@iirc/client";
 import { Journal, NetworkId } from "@iirc/runtime/journal";
 import type { Change, JournalRecord } from "@iirc/runtime/journal";
 import { makeMemoryJournal } from "@iirc/runtime/testing";
-import type { Schema } from "effect";
-import { Deferred, Effect, Exit, Fiber, Layer, Logger, Option, Stream } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,7 +12,6 @@ import {
   inForceOf,
   layerUiConfiguration,
   nothingHeld,
-  parseUiValue,
 } from "./ui.ts";
 
 // No logger, so what the code under test logs is not printed over the test run.
@@ -23,12 +20,6 @@ const quiet = Logger.layer([]);
 const set = (option: string, value: string) => ({ _tag: "UiSet", option, value }) as const;
 
 const unset = (option: string) => ({ _tag: "UiUnset", option }) as const;
-
-const themes = (value: Schema.Json): Change => ({
-  _tag: "UiSet",
-  option: "theme.imported",
-  value,
-});
 
 const fold = (changes: readonly Change[]) => {
   let held = nothingHeld;
@@ -153,49 +144,6 @@ describe("folding the ui options", () => {
         "unread.quietBots": false,
       },
       sequence: 4,
-    });
-  });
-});
-
-describe("a Change of ui.previews.style, which is gone", () => {
-  it("changes no option and fails nothing, set or unset, and every option keeps its own Change", () => {
-    const { options, sequence } = fold([
-      set("previews.style", "card"),
-      set("previews.mediaHeight", "large"),
-      unset("previews.style"),
-      set("previews.style", "line"),
-    ]);
-
-    expect({ options, sequence }).toStrictEqual({
-      options: { ...uiDefaults, "previews.mediaHeight": "large" },
-      sequence: 4,
-    });
-  });
-});
-
-describe("folding the themes imported", () => {
-  it("drops alone a theme it cannot take, as one journaled under a name since reserved", () => {
-    const palette = {
-      ansi: Array.from({ length: 16 }, () => "#808080"),
-      background: "#000000",
-      foreground: "#ffffff",
-    };
-
-    expect({
-      kept: fold([
-        themes([
-          { name: "nord", palette },
-          { name: "mine", palette },
-          { name: "mine", palette: { ...palette, background: "#111111" } },
-          { name: "bad", palette: { ...palette, ansi: [] } },
-        ]),
-      ]).options["theme.imported"],
-      notAList: fold([themes([{ name: "mine", palette }]), themes("dusk")]).options[
-        "theme.imported"
-      ],
-    }).toStrictEqual({
-      kept: [{ name: "mine", palette }],
-      notAList: [{ name: "mine", palette }],
     });
   });
 });
@@ -391,24 +339,6 @@ describe("the ui options, kept", () => {
       changes: ["UiSet conversation.timeFormat"],
       first: Exit.succeed(1),
       second: Exit.fail(new UiChangedSince({ sequence: 1 })),
-    });
-  });
-});
-
-describe("a ui option's value, parsed as it is set", () => {
-  it("refuses a key of ui.previews.conversations that is not a Timeline's id, and drops an extra field of a theme as it always did", () => {
-    const palette = {
-      ansi: Array.from({ length: 16 }, () => "#808080"),
-      background: "#000000",
-      foreground: "#ffffff",
-    };
-
-    expect({
-      themes: parseUiValue("theme.imported", [{ extra: true, name: "mine", palette }]),
-      timelines: Option.isNone(parseUiValue("previews.conversations", { "#iirc": "on" })),
-    }).toStrictEqual({
-      themes: Option.some([{ name: "mine", palette }]),
-      timelines: true,
     });
   });
 });

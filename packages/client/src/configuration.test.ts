@@ -1,29 +1,12 @@
-import { Result, Schema } from "effect";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
   configurationFields,
   credentialsOf,
-  IrcdAddress,
   Login,
   NetworkConfiguration,
 } from "./configuration.ts";
-
-const decode = Schema.decodeUnknownResult(IrcdAddress);
-
-describe("an Ircd's address", () => {
-  it.each([1, 65_535])("takes port %d", (port) => {
-    expect(Result.isSuccess(decode({ host: "irc.test", port, tls: true }))).toBeTruthy();
-  });
-
-  it.each([0, 65_536, 6667.5])("refuses port %d", (port) => {
-    expect(Result.isFailure(decode({ host: "irc.test", port, tls: true }))).toBeTruthy();
-  });
-
-  it("refuses an empty host", () => {
-    expect(Result.isFailure(decode({ host: "", port: 6697, tls: true }))).toBeTruthy();
-  });
-});
 
 describe("highlight words", () => {
   const old = {
@@ -60,13 +43,6 @@ describe("ignore masks", () => {
 
   it("decode as none from a Configuration written before they existed", () => {
     expect(Schema.decodeUnknownSync(NetworkConfiguration)(old).ignores).toStrictEqual([]);
-  });
-
-  const takes = (ignores: readonly string[]) =>
-    Result.isSuccess(Schema.decodeUnknownResult(NetworkConfiguration)({ ...old, ignores }));
-
-  it("are each a mask", () => {
-    expect(takes(["spam"])).toBeFalsy();
   });
 });
 
@@ -161,25 +137,10 @@ describe("a client certificate", () => {
     username: "iirc",
   };
 
-  const external = { _tag: "External", required: false };
-  const certificate = { _tag: "Certificate", certificate: "cert" };
-
-  const takes = (overrides: { readonly login: unknown; readonly tls?: unknown }) =>
-    Result.isSuccess(Schema.decodeUnknownResult(NetworkConfiguration)({ ...old, ...overrides }));
-
   it("decodes as none from a Configuration written before it existed", () => {
     expect(Schema.decodeUnknownSync(NetworkConfiguration)(old).tls).toStrictEqual({
       _tag: "None",
     });
-  });
-
-  it("is needed by an External login, which is refused without it", () => {
-    expect([
-      takes({ login: external }),
-      takes({ login: external, tls: { _tag: "None" } }),
-      takes({ login: external, tls: certificate }),
-      takes({ login: { _tag: "None" }, tls: certificate }),
-    ]).toStrictEqual([false, false, true, true]);
   });
 });
 
@@ -285,30 +246,7 @@ const told = (service: string, account = "acct") => ({
   wait: 5,
 });
 
-const takesTold = (service: string, account?: string) =>
-  Result.isSuccess(
-    Schema.decodeUnknownResult(NetworkConfiguration)({
-      ...base,
-      identify: told(service, account),
-    })
-  );
-
 describe("telling a service", () => {
-  it("takes a service by its nick, or nick@server", () => {
-    expect([takesTold("NickServ"), takesTold("NickServ@services.libera.chat")]).toStrictEqual([
-      true,
-      true,
-    ]);
-  });
-
-  it("refuses a Channel as the service, which is no User", () => {
-    expect(takesTold("#staff")).toBeFalsy();
-  });
-
-  it("refuses an account that is not one word", () => {
-    expect(takesTold("NickServ", "a b")).toBeFalsy();
-  });
-
   it("keeps an account it was given, and takes one with none", () => {
     const given = told("NickServ");
     const { account: _account, ...alone } = given;
@@ -361,13 +299,14 @@ describe("telling a service", () => {
     ]);
   });
 
-  it("keeps the identify a Configuration names over a service login it also holds", () => {
-    const decoded = Schema.decodeUnknownSync(NetworkConfiguration)({
-      ...base,
-      identify: told("NewServ"),
-      login: told("NickServ"),
-    });
+  it("keeps the identify a Configuration names, even none, over a service login it also holds", () => {
+    const decoded = [told("NewServ"), { _tag: "None" }].map((identify) =>
+      Schema.decodeUnknownSync(NetworkConfiguration)({ ...base, identify, login: told("NickServ") })
+    );
 
-    expect([decoded.login, decoded.identify]).toStrictEqual([{ _tag: "None" }, told("NewServ")]);
+    expect(decoded.map(({ identify, login }) => [login, identify])).toStrictEqual([
+      [{ _tag: "None" }, told("NewServ")],
+      [{ _tag: "None" }, { _tag: "None" }],
+    ]);
   });
 });

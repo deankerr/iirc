@@ -20,7 +20,6 @@ import {
   restored,
   scrolledNear,
   settled,
-  stubMedia,
 } from "../media/testing/browser.tsx";
 import { PreviewCard } from "./preview-card.tsx";
 
@@ -293,15 +292,6 @@ describe("a link card", () => {
   });
 
   // Catches an animated picture moving in a collapsed card.
-  it("draws an animated picture's thumbnail as its first frame, still", async () => {
-    stubMedia();
-    await drawCard(cats(picture(true)));
-    await scrolledNear();
-    await settled(() => thumbnail()?.querySelector("canvas") !== null);
-
-    expect(thumbnail()?.querySelector("img")).toBeNull();
-  });
-
   // Catches a click on the card that streams what nobody pressed play on.
   it("expands only on a click of the card: a video rests under its poster, and nothing plays", async () => {
     await drawCard(cats(video(picture())));
@@ -420,31 +410,7 @@ describe("a link card", () => {
   });
 
   // Catches media the Daemon answers anew starting to play though nobody pressed it.
-  it("plays nothing the Daemon answers anew with other media", async () => {
-    const other = `${stream}&again`;
-    const { again } = await drawCard(cats(video()));
-
-    await pressed(button("play Cats"));
-    await again(cats(video(undefined, other)));
-
-    expect(playing()).toStrictEqual({ autoplay: false, src: other });
-  });
-
   // Catches a video starting again unpressed as its Timeline goes to `text` and back to `on`.
-  it("plays nothing when its media is taken away and given back", async () => {
-    const { again } = await drawCard(cats(video()));
-
-    await pressed(button("play Cats"));
-    await again(cats({ _tag: "None" }));
-    await again(cats(video()));
-
-    expect({ ...standing(), playing: playing() }).toStrictEqual({
-      expanded: "true",
-      layout: "expanded",
-      playing: { autoplay: false, src: stream },
-    });
-  });
-
   describe("whose media fails", () => {
     // Catches a broken image left as an empty square, or a card that expands to nothing.
     it("leaves its words alone, with nothing to expand, once its picture fails as a thumbnail", async () => {

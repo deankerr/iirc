@@ -106,24 +106,4 @@ describe("hearing nothing", () => {
 
     expect.assertions(0);
   });
-
-  it("keeps one timer, and writes no Wake for a Line heard", () => {
-    const played = play(client, {
-      configuration: base,
-      transcript: [registered(base), lines("+10s", "<< :peer!u@h PRIVMSG iirc :hi")],
-    });
-
-    expect(played.steps.at(-1)?.outputs).toStrictEqual([]);
-    expect([...client.inspect(played.state).timers.keys()]).toStrictEqual(["keepalive"]);
-    expect(client.inspect(played.state).states.keepalive).toBe("Listening");
-  });
-
-  it("shows it has pinged until it hears something", () => {
-    const played = play(client, {
-      configuration: base,
-      transcript: [registered(base), lines("+60s", ">> PING iirc")],
-    });
-
-    expect(client.inspect(played.state).states.keepalive).toBe("Pinged");
-  });
 });

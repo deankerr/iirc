@@ -25,7 +25,7 @@ import { OwnerConfiguration } from "./options.ts";
  * How long a Frontend must have been open before Self is back, so one that follows News
  * for a moment, such as a script, does not mark Self back and away again.
  */
-export const comingBack = Duration.seconds(30);
+const comingBack = Duration.seconds(30);
 
 /** What every intent this marks away or back under starts with. */
 const intentPrefix = "away-when-closed-";
@@ -48,7 +48,7 @@ export type AwaysHeld = ReadonlyMap<NetworkId, AwayHeld>;
  * @param record - The record.
  * @returns What is held after it.
  */
-export const foldAway = (held: AwaysHeld, record: JournalRecord): AwaysHeld => {
+const foldAway = (held: AwaysHeld, record: JournalRecord): AwaysHeld => {
   // A removed Network's away goes with it, so it neither holds back a later away nor
   // passes to a Network given its id again.
   if (record._tag === "Input" && record.input._tag === "Removed") {
@@ -100,7 +100,7 @@ export interface Situation {
  * @param situation - The situation.
  * @returns The move and its wait, or none.
  */
-export const moveOf = (
+const moveOf = (
   situation: Situation
 ): { readonly move: Move; readonly wait: Duration.Duration } | undefined => {
   const { after, away, message, open } = situation;
@@ -126,7 +126,7 @@ export const moveOf = (
  * @param held - The aways held.
  * @returns The Networks to act on.
  */
-export const movedOn = (
+const movedOn = (
   move: Move,
   networks: Iterable<NetworkId>,
   held: AwaysHeld

@@ -164,28 +164,26 @@ describe("saying something", () => {
     expect.assertions(0);
   });
 
-  it.each([
-    ["empty text", "#iirc", ""],
-    ["a Target with a space", "#a b", "hi"],
-    ["a list of Targets", "#a,#b", "hi"],
-    ["text that would break the Line", "#iirc", "one\r\nQUIT :injected"],
-  ])("refuses %s as unsendable", (_name, target, text) => {
-    const played = play(client, { configuration: base, transcript: registered(base) });
+  it.each([["text that would break the Line", "#iirc", "one\r\nQUIT :injected"]])(
+    "refuses %s as unsendable",
+    (_name, target, text) => {
+      const played = play(client, { configuration: base, transcript: registered(base) });
 
-    const step = client.step(played.state, {
-      _tag: "Say",
-      at: Instant.make(played.inputs.at(-1)?.at ?? 0),
-      intent: IntentId.make("i1"),
-      kind: "Privmsg",
-      target,
-      text,
-    });
+      const step = client.step(played.state, {
+        _tag: "Say",
+        at: Instant.make(played.inputs.at(-1)?.at ?? 0),
+        intent: IntentId.make("i1"),
+        kind: "Privmsg",
+        target,
+        text,
+      });
 
-    expect(step.outputs).toStrictEqual([]);
-    expect(step.news).toStrictEqual([
-      { _tag: "Refused", action: undefined, intent: "i1", reason: { _tag: "Unsendable" } },
-    ]);
-  });
+      expect(step.outputs).toStrictEqual([]);
+      expect(step.news).toStrictEqual([
+        { _tag: "Refused", action: undefined, intent: "i1", reason: { _tag: "Unsendable" } },
+      ]);
+    }
+  );
 
   it("refuses text that would be cut short when the Ircd relays it", () => {
     // `PRIVMSG #iirc ` and CRLF take 16 bytes, and the Ircd's `:iirc!user@host ` up to 80

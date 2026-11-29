@@ -112,7 +112,7 @@ export const readRule = Atom.make((get) => readRuleOf(get(optionsState).ui, get(
  * @param registry - The registry.
  * @param ui - The options, and the sequence of the last Change.
  */
-export const uiRead = (registry: AtomRegistry.AtomRegistry, ui: UiInForce) => {
+const uiRead = (registry: AtomRegistry.AtomRegistry, ui: UiInForce) => {
   if (registry.get(signedIn)) {
     registry.set(optionsState, reduceOptions(registry.get(optionsState), { _tag: "UiRead", ui }));
   }

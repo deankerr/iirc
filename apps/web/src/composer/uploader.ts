@@ -25,7 +25,7 @@ export interface Sent {
 }
 
 /** The request got no answer: the network failed, or nothing was listening. */
-export class NoAnswer extends Data.TaggedError("NoAnswer") {}
+class NoAnswer extends Data.TaggedError("NoAnswer") {}
 
 /** The host's side of sending a file. */
 export interface UploaderPort {

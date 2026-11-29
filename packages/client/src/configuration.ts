@@ -469,24 +469,21 @@ const Fields = Schema.Struct({
  * annotations, which a Frontend reads to offer every field as an option (ADR 0013).
  *
  * A `Configured` written before `identify` existed may hold a service login as its
- * `login`, which decodes as that `identify` with no `login`.
+ * `login`, which decodes as that `identify` with no `login`, unless it names an
+ * `identify` too.
  */
 export const NetworkConfiguration = Fields.mapFields((fields) => ({
   ...fields,
+  identify: Schema.optionalKey(Identify),
   login: Schema.Union([Login, ServiceLogin]),
 }))
   .pipe(
     Schema.decodeTo(Schema.toType(Fields), {
-      // One that also names `identify` keeps it: the Journal never held both.
-      decode: SchemaGetter.transform(({ login, ...rest }) =>
-        login._tag === "Service"
-          ? {
-              ...rest,
-              identify: rest.identify._tag === "None" ? login : rest.identify,
-              login: { _tag: "None" as const },
-            }
-          : { ...rest, login }
-      ),
+      decode: SchemaGetter.transform(({ identify, login, ...rest }) => ({
+        ...rest,
+        identify: identify ?? (login._tag === "Service" ? login : noIdentify),
+        login: login._tag === "Service" ? { _tag: "None" as const } : login,
+      })),
       encode: SchemaGetter.passthrough(),
     })
   )

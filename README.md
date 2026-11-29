@@ -84,9 +84,9 @@ Each package's README says what it does and what it guarantees.
 | `packages/frontend` | The web frontend's core: what it shows, as plain data and reducers |
 | `packages/api` | The HTTP API every Frontend uses, as Schemas and typed errors |
 | `packages/runtime` | The Runtime, and the ports it drives Clients through: Transport, Journal, Vault, and Clock |
-| `packages/timeline-store` | The Timeline store port, its in-memory adapter, and its laws |
-| `packages/preview-cache` | The Preview cache port, its in-memory adapter, and its laws |
-| `packages/byte-store` | The byte store port, its in-memory adapter, and its laws |
+| `packages/timeline-store` | The Timeline store port and its laws |
+| `packages/preview-cache` | The Preview cache port and its laws |
+| `packages/byte-store` | The byte store port and its laws |
 | `packages/link-fetch` | The link fetch port, the address policy, and a fake adapter |
 | `packages/transport-bun` | The production Transport: TCP and TLS on Bun |
 | `packages/journal-sqlite` | The production Journal: Entries in SQLite |

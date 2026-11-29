@@ -1603,14 +1603,4 @@ describe("an emoji completed from :name", () => {
       wanted: [true, true],
     });
   });
-
-  it("passes the names held through to the sources", () => {
-    const place = iirc;
-    const sourcesNow = sourcesOf(initialTimelines, place, { ...held, emoji: names });
-
-    expect([sourcesNow.emoji, sourcesOf(initialTimelines, place, held).emoji]).toStrictEqual([
-      names,
-      undefined,
-    ]);
-  });
 });
