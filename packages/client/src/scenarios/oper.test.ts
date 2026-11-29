@@ -234,7 +234,7 @@ describe("an operator login", () => {
 
   it("is sent in the registered prelude, after a service login", () => {
     const both = configured({
-      login: {
+      identify: {
         _tag: "Service",
         account: "acct",
         password: CredentialName.make("pw"),

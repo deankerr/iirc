@@ -406,6 +406,7 @@ export const liberaConfiguration: ConfigurationOnWire = {
   enabled: true,
   fallbackEncoding: "windows-1252",
   highlights: [],
+  identify: { _tag: "None" },
   ignores: [],
   login: { _tag: "None" },
   nicks: ["iirc"],

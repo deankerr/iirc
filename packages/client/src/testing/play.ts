@@ -259,6 +259,10 @@ const apply = (configuration: NetworkConfiguration, change: Change): NetworkConf
       return { ...configuration, login: change.login };
     }
 
+    case "Identify": {
+      return { ...configuration, identify: change.identify };
+    }
+
     case "Oper": {
       return { ...configuration, oper: change.oper };
     }

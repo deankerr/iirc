@@ -10,7 +10,7 @@ import { CredentialName, SecretLine } from "@iirc/protocol/line";
 import { IgnoreMask } from "@iirc/protocol/mask";
 import { Result, Schema } from "effect";
 
-import { Login, Oper, SaslMechanism } from "../configuration.ts";
+import { Identify, Login, Oper, SaslMechanism } from "../configuration.ts";
 import { FeatureName, SendableMessageId } from "../ids.ts";
 import { CloseReason, UnfilledReason } from "../input.ts";
 import type { Action, Lookup, ModeRequest, SayKind } from "../input.ts";
@@ -34,14 +34,18 @@ export type Change =
   /** `accept=multi-prefix`: the Owner stops declining a Feature. */
   | { readonly _tag: "Accept"; readonly feature: FeatureName }
   /**
-   * `login=none`, `login=required,iirc,pw` and `login=optional,iirc,pw`, or
-   * `login=service,NickServ,iirc,pw,5`: how Self logs in, with the account and the
-   * Credential's name, and for a service, its nick first and the seconds to wait last.
-   * A service login's account may be empty, as in `login=service,NickServ,,pw,5`, for none.
-   * A SASL login may end with `,plain` or `,scram-sha-256` to pin its mechanism, as in
+   * `login=none`, `login=required,iirc,pw` and `login=optional,iirc,pw`: how Self logs in
+   * with SASL, with the account and the Credential's name. A SASL login may end with
+   * `,plain` or `,scram-sha-256` to pin its mechanism, as in
    * `login=required,iirc,pw,scram-sha-256`; with none it is `auto`.
    */
   | { readonly _tag: "Login"; readonly login: Login }
+  /**
+   * `identify=none`, or `identify=NickServ,iirc,pw,5`: whether Self tells a service, its
+   * nick first, then the account, the Credential's name, and the seconds to wait. The
+   * account may be empty, as in `identify=NickServ,,pw,5`, for none.
+   */
+  | { readonly _tag: "Identify"; readonly identify: Identify }
   /** `oper=none`, or `oper=admin,pw`: whether Self opers, as a name with its Credential's name. */
   | { readonly _tag: "Oper"; readonly oper: Oper }
   /** `realname=new`: the realname registration sends, with no space in it. */
@@ -449,6 +453,8 @@ const secondsPattern = /^\d{1,2}$/u;
 
 const decodeLogin = Schema.decodeUnknownResult(Login);
 
+const decodeIdentify = Schema.decodeUnknownResult(Identify);
+
 const isMechanism = Schema.is(SaslMechanism);
 
 const decodeAnswers = (id: string): Result.Result<SendableMessageId, string> =>
@@ -467,8 +473,12 @@ const asLogin = (
 // A part of a login that is written, which the schema may accept empty.
 const present = (part: string | undefined): boolean => part !== undefined && part !== "";
 
-// `service,<service>,<account>,<credential>,<seconds>`, where an empty account is none.
-const readService = (text: string): Login | undefined => {
+// `none`, or `<service>,<account>,<credential>,<seconds>`, where an empty account is none.
+const readIdentify = (text: string): Identify | undefined => {
+  if (text === "none") {
+    return { _tag: "None" };
+  }
+
   const [service, account, credential, wait, ...rest] = text.split(",");
 
   if (
@@ -481,21 +491,18 @@ const readService = (text: string): Login | undefined => {
     return undefined;
   }
 
-  const login = { _tag: "Service", password: credential, service, wait: Number(wait) };
+  const told = { _tag: "Service", password: credential, service, wait: Number(wait) };
+  const decoded = decodeIdentify(account === "" ? told : { ...told, account });
 
-  return asLogin(account === "" ? login : { ...login, account });
+  return Result.isSuccess(decoded) ? decoded.success : undefined;
 };
 
 // `none`, `required,<account>,<credential>` or `optional,<account>,<credential>`, each
 // with an optional `,plain` or `,scram-sha-256` after, `external,required` or
-// `external,optional`, or a service login.
+// `external,optional`.
 const readLogin = (text: string): Login | undefined => {
   if (text === "none") {
     return { _tag: "None" };
-  }
-
-  if (text.startsWith("service,")) {
-    return readService(text.slice(8));
   }
 
   if (text === "external,required" || text === "external,optional") {
@@ -556,8 +563,21 @@ const readList = (token: string): Change | undefined => {
   return Result.isSuccess(masks) ? { _tag: "Ignores", masks: masks.success } : undefined;
 };
 
+// `login=` or `identify=`.
+const readLogins = (token: string): Change | undefined => {
+  const identify = token.startsWith("identify=") ? readIdentify(token.slice(9)) : undefined;
+
+  if (identify !== undefined) {
+    return { _tag: "Identify", identify };
+  }
+
+  const login = token.startsWith("login=") ? readLogin(token.slice(6)) : undefined;
+
+  return login === undefined ? undefined : { _tag: "Login", login };
+};
+
 // A change that is a setting rather than a Channel: `enable`, `disable`, `decline=`,
-// `accept=`, `realname=`, `nicks=`, `login=`, or `oper=`.
+// `accept=`, `realname=`, `nicks=`, `login=`, `identify=`, or `oper=`.
 const readSetting = (token: string): Change | undefined => {
   if (token === "enable" || token === "disable") {
     return { _tag: token === "enable" ? "Enable" : "Disable" };
@@ -593,9 +613,7 @@ const readSetting = (token: string): Change | undefined => {
     return { _tag: "Oper", oper };
   }
 
-  const login = token.startsWith("login=") ? readLogin(token.slice(6)) : undefined;
-
-  return login === undefined ? undefined : { _tag: "Login", login };
+  return readLogins(token);
 };
 
 const readChanges = (tokens: readonly string[]): Result.Result<readonly Change[], string> => {
@@ -637,10 +655,6 @@ const writeLogin = (login: Login): string => {
 
     case "External": {
       return `login=external,${login.required ? "required" : "optional"}`;
-    }
-
-    case "Service": {
-      return `login=service,${login.service},${login.account ?? ""},${login.password},${login.wait}`;
     }
 
     case "Sasl": {
@@ -701,6 +715,14 @@ const writeChange = (change: Change): string => {
 
     case "Login": {
       return writeLogin(change.login);
+    }
+
+    case "Identify": {
+      const { identify } = change;
+
+      return identify._tag === "None"
+        ? "identify=none"
+        : `identify=${identify.service},${identify.account ?? ""},${identify.password},${identify.wait}`;
     }
 
     case "Oper": {

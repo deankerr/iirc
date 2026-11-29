@@ -45,10 +45,9 @@ export const SaslMechanism = Schema.Literals(["auto", "plain", "scram-sha-256"])
 export type SaslMechanism = typeof SaslMechanism.Type;
 
 /**
- * How Self logs in to an account: not at all, with SASL before registration ends, with
- * SASL EXTERNAL by the client certificate `tls` names, or by telling a service as a
- * Session begins, where there is no SASL. Whether a failed SASL login ends the Connection
- * is the Owner's choice. A service login never does.
+ * How Self logs in to an account with SASL before registration ends: not at all, with a
+ * password, or with SASL EXTERNAL by the client certificate `tls` names. Whether a failed
+ * login ends the Connection is the Owner's choice. Telling a service is {@link Identify}.
  */
 export const Login = Schema.TaggedUnion({
   External: {
@@ -90,26 +89,6 @@ export const Login = Schema.TaggedUnion({
       description: "Whether a failed login ends the connection rather than going on without it.",
     }),
   },
-  Service: {
-    account: Schema.optionalKey(
-      IdentifyWord.annotate({
-        description:
-          "The account to log in to by telling the service, one word. Left out, you tell the service the password alone, which logs in to the account of the nick you hold.",
-      })
-    ),
-    password: CredentialName.annotate({
-      description: "The secret holding the account's password.",
-    }),
-    service: ServiceTarget.annotate({
-      default: "NickServ",
-      description: "The nick of the service to tell, such as NickServ or NickServ@services.",
-    }),
-    wait: Schema.Int.check(Schema.isBetween({ maximum: maxServiceWait, minimum: 0 })).annotate({
-      default: 5,
-      description:
-        "How many seconds channels wait for the server to say you are logged in, before they are joined anyway.",
-    }),
-  },
 });
 
 /** The decoded form of {@link Login}. */
@@ -123,6 +102,49 @@ export type Login = typeof Login.Type;
  */
 export const saslRequired = (login: Login | undefined): boolean =>
   (login?._tag === "Sasl" || login?._tag === "External") && login.required;
+
+/**
+ * Whether Self tells a service such as NickServ its password with `IDENTIFY`: not at all,
+ * or as each Session begins and whenever the service asks for it. It is apart from
+ * `login`, and may be set with any of them.
+ */
+export const Identify = Schema.TaggedUnion({
+  None: {},
+  Service: {
+    account: Schema.optionalKey(
+      IdentifyWord.annotate({
+        description:
+          "A word to send before the password, as IDENTIFY account password, for a service that takes one, one word. Left out, the password is sent alone, which most services take for the nick you hold.",
+      })
+    ),
+    password: CredentialName.annotate({
+      description: "The secret holding the password to tell the service.",
+    }),
+    service: ServiceTarget.annotate({
+      default: "NickServ",
+      description: "The nick of the service to tell, such as NickServ or NickServ@services.",
+    }),
+    wait: Schema.Int.check(Schema.isBetween({ maximum: maxServiceWait, minimum: 0 })).annotate({
+      default: 5,
+      description:
+        "How many seconds channels wait for the server to say you are logged in, before they are joined anyway.",
+    }),
+  },
+});
+
+/** The decoded form of {@link Identify}. */
+export type Identify = typeof Identify.Type;
+
+const noIdentify: Identify = { _tag: "None" };
+
+// A service login as `login` held it before `identify` existed, which a `Configured` in
+// an older Journal may hold.
+const ServiceLogin = Schema.TaggedStruct("Service", {
+  account: Schema.optionalKey(IdentifyWord),
+  password: CredentialName,
+  service: ServiceTarget,
+  wait: Schema.Int.check(Schema.isBetween({ maximum: maxServiceWait, minimum: 0 })),
+});
 
 /**
  * Whether Self logs in as an IRC operator, with `OPER`, as each Session begins: not at all,
@@ -227,13 +249,9 @@ const UserModes = Schema.String.check(
   Schema.isMaxLength(maxUserModes)
 );
 
-/**
- * What the Owner wants to be true of one Network. It always arrives whole, and the
- * Client works out what changed, so joining, parting, and quitting are all a change of
- * Configuration. Each field says what it is, and what a new Network starts with, in its
- * annotations, which a Frontend reads to offer every field as an option (ADR 0013).
- */
-export const NetworkConfiguration = Schema.Struct({
+// The Configuration's fields, as each decodes on its own. {@link NetworkConfiguration}
+// adds what decodes across them.
+const Fields = Schema.Struct({
   /**
    * Whether Self answers the CTCP requests an IRC client is expected to. A new Network
    * starts with it on. A `Configured` written before the field existed decodes as off,
@@ -320,6 +338,24 @@ export const NetworkConfiguration = Schema.Struct({
         "Words that make a message a highlight, as your nick does, matched as whole words in any case. At most 64, of at most 64 characters each.",
     }),
   /**
+   * Whether Self tells a service its password. A `Configured` written before the field
+   * existed decodes as none, unless its `login` was the service login this replaced.
+   */
+  identify: Schema.optionalKey(Identify)
+    .pipe(
+      Schema.decodeTo(Schema.toType(Identify), {
+        decode: SchemaGetter.transformOptional((given) =>
+          Option.orElseSome(given, () => noIdentify)
+        ),
+        encode: SchemaGetter.passthrough(),
+      })
+    )
+    .annotate({
+      default: noIdentify,
+      description:
+        "Whether to tell a service such as NickServ your password: none, or service, which tells it as each connection begins and whenever it asks you to identify, with the options under it. It can be set with any login, as a fallback when SASL fails.",
+    }),
+  /**
    * Masks of the Users to ignore. A Journal written before the field existed holds
    * `Configured` inputs without it, which decode as none.
    */
@@ -338,7 +374,7 @@ export const NetworkConfiguration = Schema.Struct({
   login: Login.annotate({
     default: { _tag: "None" },
     description:
-      "How to log in to an account: none, sasl, external, which uses SASL EXTERNAL with the client certificate and needs tls.certificate, or service, which tells a service such as NickServ. The options under it say the rest.",
+      "How to log in to an account with SASL: none, sasl, or external, which uses SASL EXTERNAL with the client certificate and needs tls.certificate. The options under it say the rest.",
   }),
   nicks: Schema.NonEmptyArray(Schema.String).annotate({
     description: "The nicks to use, the first preferred and the rest tried in turn.",
@@ -424,13 +460,46 @@ export const NetworkConfiguration = Schema.Struct({
       description:
         "Whether to ask who is in each channel on joining it, to learn who is away and who is logged in. Turn it off for a network whose channels are so large that asking is rude.",
     }),
-}).check(
-  Schema.makeFilter((configuration) =>
-    configuration.login._tag === "External" && configuration.tls._tag !== "Certificate"
-      ? "login external needs tls.certificate"
-      : true
+});
+
+/**
+ * What the Owner wants to be true of one Network. It always arrives whole, and the
+ * Client works out what changed, so joining, parting, and quitting are all a change of
+ * Configuration. Each field says what it is, and what a new Network starts with, in its
+ * annotations, which a Frontend reads to offer every field as an option (ADR 0013).
+ *
+ * A `Configured` written before `identify` existed may hold a service login as its
+ * `login`, which decodes as that `identify` with no `login`.
+ */
+export const NetworkConfiguration = Fields.mapFields((fields) => ({
+  ...fields,
+  login: Schema.Union([Login, ServiceLogin]),
+}))
+  .pipe(
+    Schema.decodeTo(Schema.toType(Fields), {
+      // One that also names `identify` keeps it: the Journal never held both.
+      decode: SchemaGetter.transform(({ login, ...rest }) =>
+        login._tag === "Service"
+          ? {
+              ...rest,
+              identify: rest.identify._tag === "None" ? login : rest.identify,
+              login: { _tag: "None" as const },
+            }
+          : { ...rest, login }
+      ),
+      encode: SchemaGetter.passthrough(),
+    })
   )
-);
+  .check(
+    Schema.makeFilter((configuration) =>
+      configuration.login._tag === "External" && configuration.tls._tag !== "Certificate"
+        ? "login external needs tls.certificate"
+        : true
+    )
+  );
+
+/** The fields of {@link NetworkConfiguration}, each as it decodes on its own. */
+export const configurationFields = Fields.fields;
 
 /** The decoded form of {@link NetworkConfiguration}. */
 export type NetworkConfiguration = typeof NetworkConfiguration.Type;
@@ -448,7 +517,7 @@ export const declinedOf = (
 
 /**
  * The Features a Configuration declines when asking for caps: those the Owner named, and
- * `echo-message` with a service login, since the Ircd would echo the Credential back, and
+ * `echo-message` while Self tells a service, since the Ircd would echo the Credential back, and
  * every Line received is journaled. It only stops the cap being asked for. A Connection
  * that already has it keeps the Feature on, so each echo is still matched to its Message.
  * @param configuration - The Configuration, if there is one yet.
@@ -459,14 +528,14 @@ export const declinedToRequest = (
 ): readonly FeatureName[] => {
   const declined = declinedOf(configuration);
 
-  return configuration?.login._tag === "Service" && !declined.includes(echoMessage)
+  return configuration?.identify._tag === "Service" && !declined.includes(echoMessage)
     ? [...declined, echoMessage]
     : declined;
 };
 
 /**
- * The Credentials a Configuration names: its Ircd password, its login's, its client
- * certificate's, its operator's, and each Channel's key.
+ * The Credentials a Configuration names: its Ircd password, its login's, the one told to
+ * a service, its client certificate's, its operator's, and each Channel's key.
  * @param configuration - The Configuration.
  * @returns Their names.
  */
@@ -474,6 +543,7 @@ export const credentialsOf = (configuration: NetworkConfiguration): ReadonlySet<
   new Set([
     ...(configuration.password === undefined ? [] : [configuration.password]),
     ...("password" in configuration.login ? [configuration.login.password] : []),
+    ...(configuration.identify._tag === "Service" ? [configuration.identify.password] : []),
     ...(configuration.tls._tag === "Certificate" ? [configuration.tls.certificate] : []),
     ...(configuration.oper._tag === "None" ? [] : [configuration.oper.password]),
     ...configuration.channels.flatMap((channel) =>

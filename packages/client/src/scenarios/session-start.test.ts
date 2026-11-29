@@ -53,7 +53,7 @@ describe("the Owner's start to a Session", () => {
     play(client, {
       configuration: configured({
         ...own,
-        login: {
+        identify: {
           _tag: "Service",
           account: "acct",
           password: CredentialName.make("pw"),
@@ -84,7 +84,7 @@ describe("the Owner's start to a Session", () => {
     play(client, {
       configuration: configured({
         ...own,
-        login: {
+        identify: {
           _tag: "Service",
           account: "acct",
           password: CredentialName.make("pw"),
@@ -97,7 +97,7 @@ describe("the Owner's start to a Session", () => {
         lines(
           "<< :irc.test 001 iirc :Welcome",
           ">> {Identify credential=pw account=acct service=NickServ}",
-          "!! configure login=none",
+          "!! configure identify=none",
           ">> MODE iirc +ix-w",
           ">> PRIVMSG HostServ ON",
           ">> AWAY :back soon",

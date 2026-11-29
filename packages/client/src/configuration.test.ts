@@ -1,7 +1,13 @@
 import { Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { credentialsOf, IrcdAddress, Login, NetworkConfiguration } from "./configuration.ts";
+import {
+  configurationFields,
+  credentialsOf,
+  IrcdAddress,
+  Login,
+  NetworkConfiguration,
+} from "./configuration.ts";
 
 const decode = Schema.decodeUnknownResult(IrcdAddress);
 
@@ -88,7 +94,7 @@ describe("answering CTCP", () => {
   });
 
   it("starts on for a new Network", () => {
-    expect(NetworkConfiguration.fields.answerCtcp.ast.annotations).toMatchObject({ default: true });
+    expect(configurationFields.answerCtcp.ast.annotations).toMatchObject({ default: true });
   });
 });
 
@@ -138,7 +144,7 @@ describe("asking who is in each Channel on joining it", () => {
   });
 
   it("starts on for a new Network", () => {
-    expect(NetworkConfiguration.fields.whoOnJoin.ast.annotations).toMatchObject({ default: true });
+    expect(configurationFields.whoOnJoin.ast.annotations).toMatchObject({ default: true });
   });
 });
 
@@ -235,19 +241,20 @@ describe("the Credentials a Configuration names", () => {
     expect(credentialsOf(configuration)).toStrictEqual(new Set(["pass", "sasl", "shared"]));
   });
 
-  it("include a service login's", () => {
+  it("include the one told to a service", () => {
     const configuration = Schema.decodeSync(NetworkConfiguration)({
       channels: [],
       declined: [],
       enabled: true,
       fallbackEncoding: "windows-1252",
-      login: {
+      identify: {
         _tag: "Service",
         account: "iirc",
         password: "nickserv",
         service: "NickServ",
         wait: 5,
       },
+      login: { _tag: "None" },
       nicks: ["iirc"],
       realname: "iirc",
       servers: [{ host: "irc.test", port: 6697, tls: true }],
@@ -258,51 +265,109 @@ describe("the Credentials a Configuration names", () => {
   });
 });
 
-const serviceLogin = (service: string, account = "acct") => ({
+const base = {
   channels: [],
   declined: [],
   enabled: true,
   fallbackEncoding: "windows-1252",
-  login: { _tag: "Service", account, password: "pw", service, wait: 5 },
+  login: { _tag: "None" },
   nicks: ["iirc"],
   realname: "iirc",
   servers: [{ host: "irc.test", port: 6697, tls: true }],
   username: "iirc",
+};
+
+const told = (service: string, account = "acct") => ({
+  _tag: "Service",
+  account,
+  password: "pw",
+  service,
+  wait: 5,
 });
 
-const takesLogin = (service: string, account?: string) =>
+const takesTold = (service: string, account?: string) =>
   Result.isSuccess(
-    Schema.decodeUnknownResult(NetworkConfiguration)(serviceLogin(service, account))
+    Schema.decodeUnknownResult(NetworkConfiguration)({
+      ...base,
+      identify: told(service, account),
+    })
   );
 
-describe("a service login", () => {
+describe("telling a service", () => {
   it("takes a service by its nick, or nick@server", () => {
-    expect([takesLogin("NickServ"), takesLogin("NickServ@services.libera.chat")]).toStrictEqual([
+    expect([takesTold("NickServ"), takesTold("NickServ@services.libera.chat")]).toStrictEqual([
       true,
       true,
     ]);
   });
 
   it("refuses a Channel as the service, which is no User", () => {
-    expect(takesLogin("#staff")).toBeFalsy();
+    expect(takesTold("#staff")).toBeFalsy();
   });
 
   it("refuses an account that is not one word", () => {
-    expect(takesLogin("NickServ", "a b")).toBeFalsy();
+    expect(takesTold("NickServ", "a b")).toBeFalsy();
   });
 
   it("keeps an account it was given, and takes one with none", () => {
-    const { login } = serviceLogin("NickServ");
-    const { account: _account, ...alone } = login;
+    const given = told("NickServ");
+    const { account: _account, ...alone } = given;
 
-    const decoded = [login, alone].map(
-      (given) =>
-        Schema.decodeUnknownSync(NetworkConfiguration)({
-          ...serviceLogin("NickServ"),
-          login: given,
-        }).login
+    const decoded = [given, alone].map(
+      (identify) => Schema.decodeUnknownSync(NetworkConfiguration)({ ...base, identify }).identify
     );
 
-    expect(decoded).toStrictEqual([login, alone]);
+    expect(decoded).toStrictEqual([given, alone]);
+  });
+
+  it("is kept beside a SASL login", () => {
+    const login = {
+      _tag: "Sasl",
+      account: "iirc",
+      mechanism: "auto",
+      password: "sasl",
+      required: false,
+    };
+
+    const decoded = Schema.decodeUnknownSync(NetworkConfiguration)({
+      ...base,
+      identify: told("NickServ"),
+      login,
+    });
+
+    expect([decoded.login, decoded.identify]).toStrictEqual([login, told("NickServ")]);
+  });
+
+  it("decodes as none from a Configuration written before it existed", () => {
+    expect(Schema.decodeUnknownSync(NetworkConfiguration)(base).identify).toStrictEqual({
+      _tag: "None",
+    });
+  });
+
+  it("decodes from a Configuration that held it as its login, with no login, and is written back as identify", () => {
+    const decoded = Schema.decodeUnknownSync(NetworkConfiguration)({
+      ...base,
+      login: told("NickServ"),
+    });
+
+    expect([
+      decoded.login,
+      decoded.identify,
+      Schema.encodeSync(NetworkConfiguration)(decoded),
+    ]).toMatchObject([
+      { _tag: "None" },
+      told("NickServ"),
+      { identify: told("NickServ"), login: { _tag: "None" } },
+    ]);
+  });
+
+  it("keeps the identify a Configuration names over a service login it also holds", () => {
+    const decoded = Schema.decodeUnknownSync(NetworkConfiguration)({
+      ...base,
+      identify: told("NewServ"),
+      login: told("NickServ"),
+    });
+
+    expect([decoded.login, decoded.identify]).toStrictEqual([{ _tag: "None" }, told("NewServ")]);
   });
 });
