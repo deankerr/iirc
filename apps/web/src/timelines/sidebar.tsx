@@ -63,6 +63,7 @@ import {
   Tree,
   TreeItem,
   TreeItemContent,
+  TreeLoadMoreItem,
   useDragAndDrop,
 } from "react-aria-components";
 import type { DropTarget, Key, Selection } from "react-aria-components";
@@ -106,9 +107,6 @@ const elsewhere = Atom.make((get) => elsewhereOf(get(timelinesState)));
 // A Network with no Timeline of its own yet has a row with an id no Timeline's can have,
 // since a Timeline's is hex and `-`.
 const networkKey = (network: string) => `network:${network}`;
-
-// The wait under a Network whose Timelines are not known yet, which no Timeline's id can be.
-const readingKey = (network: string) => `reading:${network}`;
 
 /**
  * How a Network's connection stands: a symbol whose shape differs by standing as well as
@@ -1122,12 +1120,7 @@ const NetworkTrees = ({
         aria-label={label}
         className={styles.tree}
         disabledBehavior="selection"
-        disabledKeys={[
-          ...trees.filter((one) => one.tree.own === undefined).map(rowKey),
-          ...trees
-            .filter((one) => !one.network.listed)
-            .map((one) => readingKey(one.network.network)),
-        ]}
+        disabledKeys={trees.filter((one) => one.tree.own === undefined).map(rowKey)}
         dragAndDropHooks={part.dragAndDropHooks}
         expandedKeys={trees.filter((one) => !hidden.includes(one.network.network)).map(rowKey)}
         onExpandedChange={onExpandedChange}
@@ -1168,18 +1161,15 @@ const NetworkTrees = ({
                   />
                 )}
               </TreeItemContent>
-              {/* Until its Timelines are read, having none says nothing, so a wait is drawn. */}
+              {/* Until its Timelines are read, having none says nothing, so a wait is drawn: React
+                  Aria's loading row, which the keys pass over and nothing drags, picks or drops on. */}
               {network.listed ? null : (
-                <TreeItem
-                  className={styles.item}
-                  id={readingKey(network.network)}
-                  textValue="loading…"
-                >
-                  <TreeItemContent>
+                <TreeLoadMoreItem isLoading>
+                  <span className={styles.item}>
                     <span aria-hidden className={styles.gutter} />
                     <span className={styles.reading}>loading…</span>
-                  </TreeItemContent>
-                </TreeItem>
+                  </span>
+                </TreeLoadMoreItem>
               )}
               {tree.children.map((timeline) => (
                 <TimelineItem
