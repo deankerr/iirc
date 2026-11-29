@@ -6,13 +6,30 @@
  * @packageDocumentation
  */
 import { RegistryContext } from "@effect/atom-react";
+import { Effect } from "effect";
 import { AtomRegistry } from "effect/reactivity";
 import { act } from "react";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
 
-import { eventually } from "../../../testing/fake-daemon.ts";
+/**
+ * Waits until something is so, looking every few milliseconds.
+ * @param holds - What must hold.
+ * @returns Once it does, or a rejection after twenty seconds.
+ */
+const eventually = async (holds: () => boolean): Promise<void> => {
+  for (let waited = 0; waited < 20_000; waited += 5) {
+    if (holds()) {
+      return;
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- looking again until it holds
+    await Effect.runPromise(Effect.sleep("5 millis"));
+  }
+
+  throw new Error("it never held");
+};
 
 /** What the page reads of an entry. */
 interface Seen {
@@ -73,13 +90,6 @@ export const observing = () => {
     Reflect.deleteProperty(globalThis, "IntersectionObserver");
   });
 };
-
-/**
- * Where each observer made observes against, and how far beyond it.
- * @returns Each one's root and margin.
- */
-export const observedWith = () =>
-  [...observers].map(({ options }) => ({ margin: options?.rootMargin, root: options?.root }));
 
 /** Says everything observed came near the view, as a browser would as the Owner scrolls. */
 export const scrolledNear = async () => {

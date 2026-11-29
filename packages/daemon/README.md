@@ -333,7 +333,7 @@ The Tail is the last 4096 lines the Daemon logged at `Debug` and above, in its m
 
 ## Tests
 
-`bun run test` uses no network. The handlers run through an in-process client (`HttpApiTest`) on the Runtime's in-memory ports and a `TestClock`, and the routes over a real Bun server on a loopback port the kernel picks. Previews are tested with the link fetch's fake, which answers by link and records what it was asked, and with the byte store in memory.
+`bun run test` uses no network, and covers the decisions made in pure modules: options and their folds, members, marking, the Tail, exports' names, and what uploads and Previews read from bytes. The handlers, the routes, and the projector are not yet tested here.
 
 ## Not yet
 

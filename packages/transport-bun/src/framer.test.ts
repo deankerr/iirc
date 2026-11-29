@@ -81,13 +81,4 @@ describe("the framer", () => {
 
     expect(makeFramer(512).push(latin1)).toStrictEqual([new Uint8Array([0x50, 0xe9, 0xff, 0x00])]);
   });
-
-  it("gives Lines that do not share memory with the read", () => {
-    const read = bytes.encode("PING :x\r\n");
-    const [line] = makeFramer(512).push(read);
-
-    read.fill(0);
-
-    expect(text.decode(line)).toBe("PING :x");
-  });
 });

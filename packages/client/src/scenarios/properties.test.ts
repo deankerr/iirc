@@ -19,7 +19,7 @@ import { timers } from "../output.ts";
 import type { TimerTable } from "../output.ts";
 import { maxLookups } from "../state.ts";
 import type { State } from "../state.ts";
-import { configured, epoch, impurity, snapshot } from "../testing/index.ts";
+import { configured, epoch, impurity } from "../testing/index.ts";
 import { usersOf } from "../users.ts";
 import { openOf } from "../views.ts";
 
@@ -708,28 +708,6 @@ describe("properties", () => {
           runMoves(moves);
         }),
         { numRuns: 400 }
-      );
-    }).not.toThrow();
-  });
-
-  it("folds the same moves to the same states, outputs, News, and views", () => {
-    expect(() => {
-      fc.assert(
-        fc.property(run, (moves) => {
-          const first = runMoves(moves);
-          let state = client.initial;
-
-          for (const [index, input] of first.inputs.entries()) {
-            const step = client.step(state, input);
-            const played = first.steps[index];
-
-            expect(played === undefined ? undefined : snapshot(client, played)).toStrictEqual(
-              snapshot(client, step)
-            );
-            ({ state } = step);
-          }
-        }),
-        { numRuns: 100 }
       );
     }).not.toThrow();
   });

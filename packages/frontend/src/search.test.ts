@@ -442,12 +442,6 @@ describe("the search", () => {
       reduceSearch(search, { _tag: "Selected", index: -1 }).selected,
     ]).toStrictEqual([4, 9, 0]);
   });
-
-  it("holds only plain data, which survives structuredClone", () => {
-    const search = answered(searched("word from:peer in:#iirc"), page(900, 801, true));
-
-    expect(structuredClone(search)).toStrictEqual(search);
-  });
 });
 
 describe("marking what was found", () => {

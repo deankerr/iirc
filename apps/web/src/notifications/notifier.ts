@@ -15,7 +15,7 @@ import type { Outcome } from "../options/atoms.ts";
  * Whether the browser lets the page notify: `Granted`, `Denied`, `Default`, not asked or
  * dismissed, or `Unsupported`, as where there is no Notification API.
  */
-export type Permission = "Granted" | "Denied" | "Default" | "Unsupported";
+type Permission = "Granted" | "Denied" | "Default" | "Unsupported";
 
 /** The host's side of notifications. */
 export interface NotifierPort {

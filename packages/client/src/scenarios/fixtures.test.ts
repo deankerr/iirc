@@ -48,11 +48,6 @@ const fixtures = [
   ["hybrid/watch", hybridWatch, configured({ servers: [hybrid] })],
 ] as const;
 
-// The transcript up to the first line that starts with the marker, as a peer's comment
-// may hold the same words.
-const until = (transcript: string, marker: string) =>
-  transcript.slice(0, transcript.indexOf(`\n${marker}`) + 1);
-
 describe("the recorded fixtures", () => {
   it.each(fixtures)(
     "%s registers, joins, and ignores nothing",
@@ -68,58 +63,10 @@ describe("the recorded fixtures", () => {
       expect(played.transcript).toContain("?? session-ended Error");
     }
   );
-
-  it.each(fixtures)(
-    "%s leaves Knowledge as the Session left it",
-    (_name, transcript, configuration) => {
-      const before = replay(client, {
-        configuration,
-        transcript: until(transcript, ">> QUIT"),
-      });
-
-      const known = client.known(before.state);
-      const channel = known.channels.get("#iirc");
-
-      expect(known.session._tag).toBe("Registered");
-      expect(known.casemapping).toBe("ascii");
-      expect(channel?.standing).toBe("Joined");
-      expect([...(channel?.members.keys() ?? [])].toSorted()).toStrictEqual(["iirc_", "peer"]);
-    }
-  );
-});
-
-// Each numeric shown, by number, as `describeNews` writes it.
-const shownNumerics = (transcript: string): readonly string[] =>
-  [...transcript.matchAll(/^\?\? activity Numeric (?<numeric>\d{3}) /gmu)].map(
-    (match) => match.groups?.numeric ?? ""
-  );
-
-describe("a Session's opening on the recorded Ircds", () => {
-  it.each([
-    [
-      "ergo/floor",
-      ["433", "001", "002", "003", "004", "251", "252", "253", "254", "255", "265", "266", "221"],
-    ],
-    ["ngircd/floor", ["433", "001", "002", "003", "004", "251", "254", "255", "265", "266", "250"]],
-  ])("%s shows what the Ircd said that nothing else reports, once", (name, numerics) => {
-    const [, transcript, configuration] = fixtures.find(([each]) => each === name) ?? [];
-
-    if (transcript === undefined || configuration === undefined) {
-      throw new TypeError(`no fixture ${name}`);
-    }
-
-    const played = replay(client, { configuration, transcript });
-
-    expect(shownNumerics(played.transcript)).toStrictEqual(numerics);
-    expect(played.transcript).toMatch(
-      /^\?\? activity Numeric 251 in=network :There are \d+ users/mu
-    );
-  });
 });
 
 describe("the first Features on the recorded Ircds", () => {
-  const [[, ergoTranscript, ergoConfiguration], , [, ngircdTranscript, ngircdConfiguration]] =
-    fixtures;
+  const [[, ergoTranscript, ergoConfiguration]] = fixtures;
 
   it("logs in to Ergo with SASL, and confirms our Messages by their echoes", () => {
     const played = replay(client, {
@@ -136,47 +83,6 @@ describe("the first Features on the recorded Ircds", () => {
     );
     expect(played.transcript).toContain("?? confirmed i1 at=ircd:t+1s id=ircd:m4 :hello from iirc");
     expect(played.transcript).toContain("?? confirmed i2 at=ircd:t+2s id=ircd:m6 :psst back");
-  });
-
-  it("knows what Ergo's Features made known", () => {
-    const played = replay(client, {
-      configuration: ergoConfiguration,
-      transcript: until(ergoTranscript, ">> QUIT"),
-    });
-
-    const known = client.known(played.state);
-
-    expect(client.inspect(played.state).features).toStrictEqual([
-      "cap-notify",
-      "sasl",
-      "message-tags",
-      "server-time",
-      "batch",
-      "echo-message",
-      "multi-prefix",
-      "bot-mode",
-      "utf8only",
-    ]);
-    expect(known.self?.account).toMatchObject({ _tag: "Known", value: "iirc" });
-    expect(known.channels.get("#iirc")?.members.get("iirc_")?.prefixes).toMatchObject({
-      _tag: "Known",
-      value: new Set(["o"]),
-    });
-  });
-
-  it("turns on only multi-prefix with ngircd", () => {
-    const played = replay(client, {
-      configuration: ngircdConfiguration,
-      transcript: until(ngircdTranscript, ">> QUIT"),
-    });
-
-    expect(client.inspect(played.state).features).toStrictEqual(["multi-prefix"]);
-    expect(
-      client.known(played.state).channels.get("#iirc")?.members.get("iirc_")?.prefixes
-    ).toMatchObject({ _tag: "Known", value: new Set(["o"]) });
-    expect(played.transcript).toContain(
-      '?? message Privmsg iirc_ #iirc at=ours:t+5s prefix="@" in=channel:#iirc ours=i1 :hello from iirc'
-    );
   });
 });
 

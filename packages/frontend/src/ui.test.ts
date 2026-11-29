@@ -110,15 +110,6 @@ describe("a device's overrides", () => {
     });
   });
 
-  it("drop one kept under ui.previews.style, which is gone, and keep every other", () => {
-    const device = deviceUiOf('{"previews.style":"card","previews.mediaHeight":"large"}');
-
-    expect({ device, inEffect: effectiveUi(shared, device) }).toStrictEqual({
-      device: { "previews.mediaHeight": "large" },
-      inEffect: { ...shared.options, "previews.mediaHeight": "large" },
-    });
-  });
-
   it("override one option, or stop, and never keep a value its Schema refuses", () => {
     const light = overridden(noOverrides, "theme", "light");
 

@@ -2,7 +2,7 @@
 
 The Preview cache port: keeps what a fetch of a link came to, by the link. It is a cache outside the Journal, so emptying it loses nothing but fetches. It decides nothing: when a record is too old to serve, or a failure worth fetching again, is for whatever asks.
 
-The in-memory adapter and the laws are exported from `@iirc/preview-cache/testing`.
+The laws are exported from `@iirc/preview-cache/testing`.
 
 ```ts
 import { PreviewCache } from "@iirc/preview-cache";
@@ -37,11 +37,11 @@ Held       // { hash, size, shown }: an image, its size in bytes, and when it wa
 
 ## The laws
 
-`@iirc/preview-cache/testing` holds `previewCacheLaws`, the laws every adapter keeps, as data, and `makeMemoryPreviewCache`, the in-memory adapter that keeps them. A law is checked against a fresh cache with `holds` from `@iirc/runtime/testing`.
+`@iirc/preview-cache/testing` holds `previewCacheLaws`, the laws every adapter keeps, as data. A law is checked against a fresh cache with `holds` from `@iirc/runtime/testing`.
 
 ```ts
 it.each(previewCacheLaws)("$name", async (law) => {
-  await expect(Effect.runPromise(holds(law, makeMemoryPreviewCache))).resolves.toBeUndefined();
+  await expect(Effect.runPromise(holds(law, makeCache))).resolves.toBeUndefined();
 });
 ```
 

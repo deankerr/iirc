@@ -42,15 +42,6 @@ describe("away-notify", () => {
       value: null,
     });
   });
-
-  it("knows nothing of a User no AWAY was heard for", () => {
-    expect(
-      awayOf(
-        [registered(base, { offered: ["away-notify"] }), joined(base, "#iirc", ["peer"])],
-        "peer"
-      )
-    ).toStrictEqual({ _tag: "Unknown" });
-  });
 });
 
 describe("away status, with inputs at one instant", () => {

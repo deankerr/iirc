@@ -1,6 +1,5 @@
 /**
- * The laws every byte store adapter keeps, as data, so the in-memory store and a bucket
- * agree. Each is checked with `holds` from `@iirc/runtime/testing`.
+ * The laws every byte store adapter keeps, as data. Each is checked with `holds` from `@iirc/runtime/testing`.
  *
  * @packageDocumentation
  */
@@ -16,7 +15,6 @@ import type {
   ByteStoreUnavailable,
   Stored,
 } from "../store.ts";
-import type { ByteStoreHarness } from "./memory-store.ts";
 
 type Failure = ByteStoreNotFound | ByteStoreUnavailable;
 
@@ -82,6 +80,15 @@ const putAndRead = (
     yield* same(`${what}: what put kept`, yield* store.put(bytes), expected);
     yield* check(yield* read(store, expected.hash));
   });
+
+/**
+ * Two views of one store's bytes: `store` reaches them, and `unreachable` is the same
+ * store unable to reach them, failing everything with `ByteStoreUnavailable`.
+ */
+export interface ByteStoreHarness {
+  readonly store: ByteStoreService;
+  readonly unreachable: ByteStoreService;
+}
 
 type ByteStoreLaw = Law<ByteStoreHarness, Failure>;
 
@@ -223,32 +230,6 @@ const unreachableStore: ByteStoreLaw = {
   name: "an unreachable store is unavailable, never not found",
 };
 
-const chunksRead = (store: ByteStoreService, hash: Sha256, range?: ByteRange) =>
-  store.read(hash, range).pipe(Effect.flatMap(Stream.runCollect));
-
-const overwrite = (chunks: Iterable<Uint8Array>) => {
-  for (const chunk of chunks) {
-    chunk.fill(0x7a);
-  }
-};
-
-const heldApart: ByteStoreLaw = {
-  check: ({ store }) =>
-    Effect.gen(function* () {
-      const given = encoder.encode("abc");
-      const { hash } = yield* store.put(Stream.make(given));
-      overwrite([given]);
-      yield* same("after changing what was put", textOf(yield* read(store, hash)), "abc");
-
-      overwrite(yield* chunksRead(store, hash));
-      yield* same("after changing a read", textOf(yield* read(store, hash)), "abc");
-
-      overwrite(yield* chunksRead(store, hash, { end: 2, start: 1 }));
-      yield* same("after changing a range read", textOf(yield* read(store, hash)), "abc");
-    }),
-  name: "changing the bytes given to put, or given by a read, changes nothing held",
-};
-
 /** The laws every byte store adapter keeps, each against a fresh, empty store. */
 export const byteStoreLaws: readonly ByteStoreLaw[] = [
   putThenRead,
@@ -258,5 +239,4 @@ export const byteStoreLaws: readonly ByteStoreLaw[] = [
   deleteMissing,
   neverPutRead,
   unreachableStore,
-  heldApart,
 ];

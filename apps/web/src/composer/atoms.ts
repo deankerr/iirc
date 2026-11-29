@@ -1073,7 +1073,7 @@ export const edited = (
 };
 
 /** Edits a Timeline's draft, where the Owner's selection was if they typed it. */
-export const edit = Atom.fnSync((change: Edit, get) => {
+const edit = Atom.fnSync((change: Edit, get) => {
   edited(get.registry, change);
 }).pipe(Atom.keepAlive);
 

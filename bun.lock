@@ -89,9 +89,6 @@
         "@iirc/runtime": "workspace:*",
         "effect": "catalog:",
       },
-      "devDependencies": {
-        "vitest": "catalog:",
-      },
     },
     "packages/byte-store-s3": {
       "name": "@iirc/byte-store-s3",
@@ -212,9 +209,6 @@
         "@iirc/runtime": "workspace:*",
         "effect": "catalog:",
       },
-      "devDependencies": {
-        "vitest": "catalog:",
-      },
     },
     "packages/preview-cache-sqlite": {
       "name": "@iirc/preview-cache-sqlite",
@@ -262,9 +256,6 @@
         "@iirc/runtime": "workspace:*",
         "@iirc/timelines": "workspace:*",
         "effect": "catalog:",
-      },
-      "devDependencies": {
-        "vitest": "catalog:",
       },
     },
     "packages/timeline-store-sqlite": {

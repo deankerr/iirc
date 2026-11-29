@@ -32,8 +32,6 @@ import { datedClockFor } from "../ui/clock.ts";
 import { formattedAt } from "../ui/dates.ts";
 import { lookupsHappened, lookupsState } from "./state.ts";
 
-export { lookupsState } from "./state.ts";
-
 const happened: (registry: AtomRegistry.AtomRegistry, event: LookupsEvent) => void =
   lookupsHappened;
 

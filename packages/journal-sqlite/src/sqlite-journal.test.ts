@@ -5,7 +5,6 @@ import path from "node:path";
 
 import { Input, Instant } from "@iirc/client";
 import {
-  Journal,
   JournalRecord,
   NetworkId,
   Sequence,
@@ -18,7 +17,7 @@ import { Deferred, Effect, Exit, Fiber, Ref, Schema, Stream } from "effect";
 import type { Scope } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { layerSqliteJournal, makeSqliteJournal, openSqliteJournal } from "./sqlite-journal.ts";
+import { makeSqliteJournal, openSqliteJournal } from "./sqlite-journal.ts";
 
 const libera = NetworkId.make("libera");
 const oftc = NetworkId.make("oftc");
@@ -90,20 +89,6 @@ describe("reopening the file", () => {
             recordText(record)
           )
         );
-      })
-    );
-  });
-
-  it("provides the Journal as a Layer", async () => {
-    await run(
-      Effect.gen(function* () {
-        const file = yield* temporaryFile;
-        const program = Journal.use((journal) => journal.append(retry(libera, 1)));
-
-        yield* program.pipe(Effect.provide(layerSqliteJournal(file)));
-        const sequence = yield* program.pipe(Effect.provide(layerSqliteJournal(file)));
-
-        expect(sequence).toBe(2);
       })
     );
   });

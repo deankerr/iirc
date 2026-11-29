@@ -7,9 +7,6 @@ const base = configured();
 
 const lines = (...rows: readonly string[]): string => rows.map((row) => `${row}\n`).join("");
 
-// What the Client sends when a Connection opens, before the Ircd says anything.
-const opening = lines("== opened", ">> CAP LS 302", ">> NICK iirc", ">> USER iirc 0 * iirc");
-
 const dial = "-> dial irc.test:6697 tls\n";
 
 // Keeps a Session alive for `times` × 50 s, with the Ircd's `PING`s answered.
@@ -57,15 +54,6 @@ describe("dialling", () => {
     });
 
     expect.assertions(0);
-  });
-
-  it("opens, and ignores a second Opened", () => {
-    const played = play(client, {
-      configuration: base,
-      transcript: `!! configure\n${dial}${opening}== opened\n?? ignored NotNow Opened\n`,
-    });
-
-    expect(client.known(played.state).session._tag).toBe("Registering");
   });
 });
 

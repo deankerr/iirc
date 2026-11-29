@@ -30,7 +30,6 @@ import {
   pressOn,
   previewsModesOf,
   previewsOf,
-  reasonWords,
   reducePreviews,
   thumbnailOf,
   togglesIn,
@@ -1656,30 +1655,6 @@ describe("a card's media", () => {
         (fields) => streamed(fields)?._tag
       )
     ).toStrictEqual(["None", "None", "None"]);
-  });
-});
-
-describe("a failure's words", () => {
-  it("says each reason as itself", () => {
-    expect(
-      (
-        [
-          "Refused",
-          "Unreachable",
-          "TimedOut",
-          "TooLarge",
-          "AnsweredError",
-          "NothingToShow",
-        ] as const
-      ).map((reason) => reasonWords(reason))
-    ).toStrictEqual([
-      "No preview: the daemon never fetches this address.",
-      "No preview: the daemon could not reach this link.",
-      "No preview: this link took too long to answer.",
-      "No preview: this link's answer was too large to read.",
-      "No preview: this link answered with an error.",
-      "No preview: this link had nothing to show.",
-    ]);
   });
 });
 

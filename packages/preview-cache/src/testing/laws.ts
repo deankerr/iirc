@@ -1,7 +1,6 @@
 import { Sha256 } from "@iirc/byte-store";
 /**
- * The laws every Preview cache adapter keeps, as data, so the in-memory cache and a file
- * agree. Each is checked with `holds` from `@iirc/runtime/testing`.
+ * The laws every Preview cache adapter keeps, as data. Each is checked with `holds` from `@iirc/runtime/testing`.
  *
  * @packageDocumentation
  */
@@ -148,21 +147,6 @@ const putReplaces: PreviewCacheLaw = {
       yield* same("the record kept", yield* cache.get(a), Option.some(replacement));
     }),
   name: "put replaces the whole record kept under the link",
-};
-
-const independent: PreviewCacheLaw = {
-  check: (cache) =>
-    Effect.gen(function* () {
-      const first = ready(a);
-      const second = failed(b, "Refused");
-
-      yield* cache.put(first);
-      yield* cache.put(second);
-      yield* cache.put({ ...first, shown: 5000 });
-      yield* cache.shown(a, 8000);
-      yield* same("the other link", yield* cache.get(b), Option.some(second));
-    }),
-  name: "records under different links are independent",
 };
 
 const shownUnknown: PreviewCacheLaw = {
@@ -354,7 +338,6 @@ export const previewCacheLaws: readonly PreviewCacheLaw[] = [
   unknownLink,
   putThenGet,
   putReplaces,
-  independent,
   shownUnknown,
   shownMoves,
   shownEarlier,

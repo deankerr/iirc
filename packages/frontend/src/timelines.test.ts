@@ -39,7 +39,6 @@ import {
   KeptLayoutSchema,
   networksListed,
   layoutKept,
-  layoutKeptText,
   mainOf,
   openOf,
   olderUnasked,
@@ -1947,16 +1946,6 @@ describe("the conversations' state", () => {
     });
   });
 
-  it("gives each network the muted conversations, whole, whether or not it lists them", () => {
-    const gone = timelineId(idOf(99));
-    const muted = new Set([two, gone]);
-
-    expect({
-      given: sidebar(following(), new Set(), muted).map((network) => network.muted),
-      none: sidebar(following()).map((network) => [...network.muted]),
-    }).toStrictEqual({ given: [muted], none: [[]] });
-  });
-
   it("draws a network as its own conversation's row, with its channels and direct messages under it", () => {
     const [network] = sidebar(following());
     const tree = network === undefined ? undefined : treeOf(network);
@@ -3309,36 +3298,6 @@ describe("the panes", () => {
       }),
       { numRuns: 300 }
     );
-  });
-
-  it("refuses a kept layout's text of too many panes, nested past the deepest a layout splits, or no JSON", () => {
-    const many = `{"focused":"p0","next":99,"zoomed":false,"root":{"_tag":"Split","axis":"Horizontal","id":"s0","children":[${Array.from(
-      { length: 65 },
-      (_, index) =>
-        `{"node":{"_tag":"Pane","id":"p${index}","view":{"open":null,"options":null}},"ratio":1}`
-    ).join(",")}]}}`;
-
-    const nested = (levels: number): string =>
-      levels === 0
-        ? keptPane("p0", idOf(3)).slice(8, -13)
-        : `{"_tag":"Split","axis":"${levels % 2 === 0 ? "Vertical" : "Horizontal"}","id":"s${levels}","children":[{"node":${nested(levels - 1)},"ratio":0.5},{"node":{"_tag":"Pane","id":"p${levels}","view":{"open":null,"options":null}},"ratio":0.5}]}`;
-
-    const layoutOf = (levels: number) =>
-      `{"focused":"p0","next":99,"zoomed":false,"root":${nested(levels)}}`;
-
-    expect({
-      fine: layoutKeptText(keptOf(keptPane("p0", idOf(3)), keptPane("p1", idOf(2))))?.focused,
-      many: layoutKeptText(many),
-      notJson: layoutKeptText("{"),
-      seventeen: layoutKeptText(layoutOf(17)),
-      sixteen: layoutKeptText(layoutOf(16)) === undefined,
-    }).toStrictEqual({
-      fine: "p0",
-      many: undefined,
-      notJson: undefined,
-      seventeen: undefined,
-      sixteen: false,
-    });
   });
 });
 

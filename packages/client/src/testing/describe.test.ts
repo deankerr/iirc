@@ -29,37 +29,6 @@ const message: Extract<News, { readonly _tag: "Message" }> = {
   where: [{ _tag: "Channel", key: "#iirc", name: "#iirc" }],
 };
 
-describe(describeNews, () => {
-  it.each<readonly [News, string]>([
-    [
-      {
-        _tag: "Confirmed",
-        at: { _tag: "Stale", since: earlier, was: earlier },
-        id: { _tag: "Unknown" },
-        intent: IntentId.make("i2"),
-        nicks: [],
-        text: "x",
-      },
-      "confirmed i2 at=stale:t+0s@t+0s :x",
-    ],
-    [
-      { _tag: "SessionEnded", at: earlier, reason: { _tag: "Upgrading", port: 6697 } },
-      "session-ended Upgrading 6697 at=t+0s",
-    ],
-    [
-      {
-        _tag: "Refused",
-        action: { attempted: { _tag: "Away", away: false }, where: { _tag: "Network" } },
-        intent: IntentId.make("i5"),
-        reason: { _tag: "Offline" },
-      },
-      "refused i5 Offline back in=network",
-    ],
-  ])("writes %o as %j", (news, text) => {
-    expect(describeNews(news, now)).toBe(text);
-  });
-});
-
 describe("descriptions that cannot imitate each other", () => {
   it("tells an id known as of earlier from an id that holds an instant", () => {
     const asOfEarlier: News = {

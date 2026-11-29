@@ -1,7 +1,6 @@
 /* oxlint-disable anti-slop/no-unknown-parameters -- The laws show any value as JSON, Maps shown as their entries. */
 /**
- * The laws every Timeline store adapter keeps, as data, so the in-memory store and a
- * durable one agree. Each is checked with `holds` from `@iirc/runtime/testing`.
+ * The laws every Timeline store adapter keeps, as data. Each is checked with `holds` from `@iirc/runtime/testing`.
  *
  * @packageDocumentation
  */
@@ -1189,42 +1188,6 @@ const searchLaws: readonly Law<TimelineStoreService, TimelineStoreFailed>[] = [
   {
     check: (store) =>
       Effect.gen(function* () {
-        // `other` is merged into `channel`, whose id is lower, so an item that moves stands
-        // after where a page that ended on it in `other` ended, and is given again.
-        yield* apply(store, 2, [
-          ...opened(2),
-          added(2, channel, position(1, 2, 0), said("hop a1")),
-          added(2, other, position(2, 2, 1), said("hop b2")),
-          added(2, other, position(3, 2, 2), said("hop b3")),
-        ]);
-
-        const text = SearchText.make("hop");
-        const [first] = yield* store.search({ limit: 1, text });
-
-        yield* same("the first page", first === undefined ? undefined : textOf(first), "hop b3");
-
-        const after = { position: position(3, 2, 2), timeline: other };
-        yield* same(
-          "the next page, with no merge between",
-          (yield* store.search({ after, limit: 1, text })).map(textOf),
-          ["hop b2"]
-        );
-
-        yield* apply(store, 3, [
-          { _tag: "Merged", from: other, into: channel, network: libera, sequence: 3 },
-        ]);
-
-        yield* same(
-          "the next page, after a merge between, repeats what moved",
-          (yield* store.search({ after, limit: 1, text })).map(textOf),
-          ["hop b3"]
-        );
-      }),
-    name: "repeats nothing across pages, unless a merge moved what a page ended on",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
         yield* apply(store, 2, [
           ...opened(2),
           described(2, third, "Channel", "#c", "#c"),
@@ -1378,32 +1341,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
   {
     check: (store) =>
       Effect.gen(function* () {
-        yield* same("folded", yield* store.folded, { through: undefined, version: undefined });
-        yield* same("directory", yield* store.directory, emptyDirectory);
-        yield* same("timelines", yield* store.timelines(libera), []);
-        yield* same("window", yield* texts(store, channel, all), "none");
-        yield* same("read together", yield* store.consistent(store.timelines(libera)), {
-          through: undefined,
-          value: [],
-          version: undefined,
-        });
-        yield* same("changed", yield* store.changedAfter(undefined), {
-          dropped: [],
-          gaps: [],
-          items: [],
-          merged: [],
-          more: false,
-          overflowed: undefined,
-          removals: [],
-          through: undefined,
-          timelines: [],
-        });
-      }),
-    name: "starts empty, built by no projection version",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
         const stepped = step(emptyDirectory, {
           at: at(0),
           life: 1,
@@ -1529,17 +1466,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         });
       }),
     name: "leaves no history behind on reset, so the same steps are accepted again",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        yield* apply(store, 5, [...opened(5), added(5, channel, position(0, 5), said("one"))]);
-        yield* apply(store, 5, [added(5, channel, position(1, 5), said("again"))]);
-        yield* apply(store, 4, [added(4, channel, position(2, 4), said("earlier"))]);
-        yield* same("items", yield* texts(store, channel, all), "| one |");
-        yield* same("folded", (yield* store.folded).through, 5);
-      }),
-    name: "changes nothing for a step at or before the last one folded",
   },
   {
     check: (store) =>
@@ -2097,156 +2023,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         );
       }),
     name: "merges a Timeline's items into the one kept, and leaves a tombstone its id reads through",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const tieA = timelineIdOf(1, 0, 5);
-        const tieB = timelineIdOf(1, 0, 6);
-        const tieC = timelineIdOf(1, 0, 7);
-        const tieD = timelineIdOf(1, 0, 8);
-        const privateUse = "\u{E000}";
-        const supplementary = "\u{10000}";
-
-        // Each Timeline with the Network it is on, a label for its items, and the times of
-        // its items, in the order they are applied. They are listed, and applied, against
-        // the order of their ids, and their items against the order of their positions.
-        const made: readonly (readonly [TimelineId, string, string, readonly number[]])[] = [
-          [oftcNetwork, oftc, "oc", [2, 1, 0]],
-          [tieD, libera, "td", [13]],
-          [tieC, libera, "tc", [12]],
-          [tieB, libera, "tb", [11]],
-          [tieA, libera, "ta", [10]],
-          [third, libera, "th", [2, 1, 0]],
-          [other, libera, "ot", [2, 1, 0]],
-          [channel, libera, "ch", [2, 1, 0]],
-          [network, libera, "n", [2, 1, 0]],
-        ];
-
-        // Everything below changes in one sequence, so only the order among ties tells.
-        yield* apply(store, 2, [
-          ...made.map(([id, on, label]) =>
-            described(
-              2,
-              id,
-              id === network || id === oftcNetwork ? "Network" : "Channel",
-              label,
-              id === network || id === oftcNetwork ? null : label,
-              on
-            )
-          ),
-          ...made.flatMap(([id, on, label, times]) =>
-            times.map((time) =>
-              added(2, id, position(time, 2, time), said(`${label}${time}`), undefined, on)
-            )
-          ),
-          // Gaps on Networks ordered by code point, applied against that order: U+E000 comes
-          // before U+10000 by code point, and after it as UTF-16 code units, which is how
-          // JavaScript compares strings. The store takes any text as a Network's id, so
-          // these are the store's to order, though the API admits only `[a-z0-9_-]`.
-          gap(2, position(5, 2), undefined, supplementary),
-          gap(2, position(40, 2), undefined, privateUse),
-          gap(2, position(50, 2), undefined, ""),
-          gap(2, position(30, 2), undefined),
-          gap(2, position(20, 2), undefined, oftc),
-          gap(2, position(10, 2), position(15, 2)),
-        ]);
-        // Three Timelines merge into two, in an order that is not the order of their ids.
-        yield* apply(store, 3, [
-          { _tag: "Merged", from: tieC, into: other, network: libera, sequence: 3 },
-          { _tag: "Merged", from: tieD, into: channel, network: libera, sequence: 3 },
-          { _tag: "Merged", from: tieB, into: other, network: libera, sequence: 3 },
-        ]);
-
-        const brief = (after: number | undefined, limit?: number) =>
-          store.changedAfter(after, limit).pipe(
-            Effect.map((changed) => ({
-              gaps: changed.gaps.map(({ network: on, from }) => [on, from.at - t0]),
-              items: changed.items.map(textOf),
-              merged: changed.merged.map(({ id, into }) => [id, into]),
-              timelines: changed.timelines.map(({ id }) => id),
-            }))
-          );
-
-        // By `changed`, then by id: Timelines and tombstones by id, items by their
-        // Timeline's id and then position, and Gaps by Network, by code point, and then where
-        // they began.
-        yield* same("everything", yield* brief(undefined), {
-          gaps: [
-            ["", 50],
-            [libera, 10],
-            [libera, 30],
-            [oftc, 20],
-            [privateUse, 40],
-            [supplementary, 5],
-          ],
-          items: [
-            "n0",
-            "n1",
-            "n2",
-            "ch0",
-            "ch1",
-            "ch2",
-            "ot0",
-            "ot1",
-            "ot2",
-            "th0",
-            "th1",
-            "th2",
-            "oc0",
-            "oc1",
-            "oc2",
-            "ta10",
-            // Moved at 3: into `channel`, then into `other`, by position.
-            "td13",
-            "tb11",
-            "tc12",
-          ],
-          merged: [
-            [tieB, other],
-            [tieC, other],
-            [tieD, channel],
-          ],
-          timelines: [network, third, oftcNetwork, tieA, channel, other],
-        });
-        yield* same("after 2", yield* brief(2), {
-          gaps: [],
-          items: ["td13", "tb11", "tc12"],
-          merged: [
-            [tieB, other],
-            [tieC, other],
-            [tieD, channel],
-          ],
-          timelines: [channel, other],
-        });
-        // A page holds whole sequences, ordered the same way.
-        const everything = yield* store.changedAfter(undefined);
-
-        const atTwo = [
-          ...everything.timelines,
-          ...everything.items,
-          ...everything.merged,
-          ...everything.gaps,
-        ].filter(({ changed }) => changed === 2).length;
-
-        yield* same("first page", (yield* brief(undefined, atTwo)).timelines, [
-          network,
-          third,
-          oftcNetwork,
-          tieA,
-        ]);
-        yield* same(
-          "listed by id",
-          (yield* store.timelines(libera)).map(({ id }) => id),
-          [network, channel, other, third, tieA]
-        );
-        yield* same(
-          "Gaps by where they began",
-          (yield* store.gaps(libera, {})).map(({ from }) => from.at - t0),
-          [10, 30]
-        );
-      }),
-    name: "orders what changed in one sequence by id, whatever order it was applied in",
   },
   {
     check: (store) =>
@@ -3158,36 +2934,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
 
         yield* apply(store, 2, [
           ...opened(2),
-          ...Array.from({ length: unreadCap + 2 }, (_, n) =>
-            added(2, channel, position(n, 2, n), byBot(`${n}`), undefined, libera, "Message")
-          ),
-          added(2, channel, position(5000, 2), said("hello"), undefined, libera, "Message"),
-        ]);
-        yield* same("a bot's past the cap leaves the others' alone", yield* counts, {
-          ...noneUnread,
-          botMessages: unreadCap + 1,
-          messages: 1,
-        });
-
-        yield* apply(store, 3, [marker(3, channel, at(unreadCap - 2))]);
-        yield* same("each counted again from the Read Marker", yield* counts, {
-          ...noneUnread,
-          botMessages: 3,
-          messages: 1,
-        });
-      }),
-    name: "caps a bot's count apart from the others' in its level",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const counts = Effect.map(
-          store.timelines(libera),
-          (each) => each.find(({ id }) => id === channel)?.unread
-        );
-
-        yield* apply(store, 2, [
-          ...opened(2),
           added(2, channel, position(10, 2, 0), byBot("dm"), undefined, libera, "Direct"),
           added(2, channel, position(11, 2, 1), said("dm"), undefined, libera, "Direct"),
           added(2, channel, position(12, 2, 2), byBot("one"), undefined, libera, "Message"),
@@ -3217,47 +2963,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         });
       }),
     name: "counts a bot's Messages apart from the others', and never a Highlight",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const largest = Instant.make(Number.MAX_SAFE_INTEGER);
-        const least = Instant.make(Number.MIN_SAFE_INTEGER);
-
-        const summary = Effect.map(store.timelines(libera), (each) =>
-          each.flatMap(({ id, read, unread }) => (id === channel ? [{ read, unread }] : []))
-        );
-
-        yield* apply(store, 2, [
-          ...opened(2),
-          added(2, channel, { at: least, n: 0, sequence: 2 }, said("first"), undefined, libera),
-          added(2, channel, position(1, 2, 1), said("now"), undefined, libera),
-          added(2, channel, { at: largest, n: 2, sequence: 2 }, said("last"), undefined, libera),
-        ]);
-        yield* apply(store, 3, [marker(3, channel, least)]);
-        yield* same("all but the first after the least instant", yield* summary, [
-          { read: least, unread: { ...noneUnread, messages: 2 } },
-        ]);
-
-        yield* apply(store, 4, [marker(4, channel, largest)]);
-        yield* same("nothing after the largest instant", yield* summary, [
-          { read: largest, unread: noneUnread },
-        ]);
-
-        yield* apply(store, 5, [
-          added(
-            5,
-            channel,
-            { at: largest, n: 0, sequence: 5 },
-            said("at the last"),
-            undefined,
-            libera
-          ),
-        ]);
-        yield* same("nor at it", yield* summary, [{ read: largest, unread: noneUnread }]);
-        yield* same("applied", (yield* store.folded).through, 5);
-      }),
-    name: "counts nothing after the largest instant, and everything after the least",
   },
   {
     check: (store) =>

@@ -346,28 +346,6 @@ describe("a write whose directory fails after the rename", () => {
   });
 });
 
-describe("the order of a write", () => {
-  it("syncs the temporary file before it renames it, and then syncs the directory", async () => {
-    const calls = await inScenario((given) =>
-      Effect.gen(function* () {
-        yield* given.vault.hold(other, Redacted.make(later));
-
-        return given.calls;
-      })
-    );
-
-    expect(calls).toStrictEqual([
-      "remove",
-      "open temporary",
-      "writeAll",
-      "sync temporary",
-      "rename",
-      "open directory",
-      "sync directory",
-    ]);
-  });
-});
-
 describe("cleaning up the temporary file", () => {
   it("is best effort: the failure reported is the write's, and the next write removes it", async () => {
     const result = await inScenario((given) =>

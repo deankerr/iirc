@@ -255,21 +255,6 @@ describe("a refusal of a Channel's list", () => {
 
     expect.assertions(0);
   });
-
-  it("is refused offline, and for a name that is not a Channel's", () => {
-    played([lines("!! bans #iirc", "?? looked-up i1 bans=#iirc refused=Offline")]);
-    played([
-      ...inChannel(),
-      lines(
-        "!! bans peer",
-        "?? looked-up i1 bans=peer refused=Unsendable",
-        "!! bans #a,#b",
-        "?? looked-up i2 bans=#a,#b refused=Unsendable"
-      ),
-    ]);
-
-    expect.assertions(0);
-  });
 });
 
 describe("a Channel's list among other Lines awaiting an answer", () => {

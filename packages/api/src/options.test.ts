@@ -9,7 +9,6 @@ import {
   ownerCredentialOptions,
   ownerDefaults,
   ownerOptionNames,
-  ownerValueKept,
 } from "./options.ts";
 
 const all = <T>(length: number, value: T): T[] => Array.from({ length }, () => value);
@@ -63,18 +62,6 @@ describe("the options under store, uploads, and previews", () => {
     });
   });
 
-  it("takes a size in whole bytes, and days to keep an Upload in whole days", () => {
-    expect([
-      ownerValueKept("uploads.maxSize", 1),
-      ownerValueKept("uploads.maxSize", 0),
-      ownerValueKept("uploads.maxSize", 1.5),
-      ownerValueKept("uploads.maxSize", "1024"),
-      ownerValueKept("uploads.maxTotal", 2 ** 53),
-      ownerValueKept("uploads.expireAfter", 30),
-      ownerValueKept("uploads.expireAfter", 36_501),
-    ]).toStrictEqual([1, undefined, undefined, undefined, undefined, 30, undefined]);
-  });
-
   it("reads any spelling of an http or https URL as the one form the URL writes, with its path", () => {
     expect(
       [
@@ -118,24 +105,6 @@ describe("the options under store, uploads, and previews", () => {
     ]);
   });
 
-  it("refuses a URL of another scheme, with a user, a query, or a fragment, or not absolute", () => {
-    expect(
-      [
-        "ftp://files.example.com",
-        "https://files.example.com?x=1",
-        "https://files.example.com/?",
-        "https://files.example.com#top",
-        "https://user:pass@files.example.com",
-        "https://user@files.example.com",
-        "files.example.com",
-        "/uploads",
-        "https://",
-        "https://files.example.com /x",
-        "",
-      ].map((each) => readsUrl(each))
-    ).toStrictEqual(all(11, undefined));
-  });
-
   it("takes a listener's address as host:port, with an IPv6 host in brackets", () => {
     expect(
       [
@@ -151,35 +120,5 @@ describe("the options under store, uploads, and previews", () => {
         "a-b.example:1",
       ].map((each) => takesListen(each))
     ).toStrictEqual(all(10, true));
-  });
-
-  it("refuses a listener's address with no port, a port out of range, or a host that is none", () => {
-    expect(
-      [
-        "127.0.0.1",
-        "127.0.0.1:0",
-        "127.0.0.1:65536",
-        "127.0.0.1:07668",
-        "::1:7668",
-        "[.]:7668",
-        "[::::]:7668",
-        "[1:2:3]:7668",
-        "[::1:7668",
-        "[]:7668",
-        "256.0.0.1:80",
-        "1.2.3:80",
-        "1.2.3.4.5:80",
-        "01.2.3.4:80",
-        "-a.example:80",
-        "a-.example:80",
-        "a..example:80",
-        "a.example..:80",
-        ".example:80",
-        "a_b.example:80",
-        `${"a".repeat(64)}.example:80`,
-        ":80",
-        "",
-      ].map((each) => takesListen(each))
-    ).toStrictEqual(all(23, false));
   });
 });

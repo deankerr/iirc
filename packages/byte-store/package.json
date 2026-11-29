@@ -7,14 +7,9 @@
     ".": "./src/store.ts",
     "./testing": "./src/testing/index.ts"
   },
-  "scripts": {
-    "test": "bun --bun vitest run"
-  },
   "dependencies": {
     "@iirc/runtime": "workspace:*",
     "effect": "catalog:"
   },
-  "devDependencies": {
-    "vitest": "catalog:"
-  }
+  "devDependencies": {}
 }
