@@ -117,26 +117,43 @@ const sasl = (
   ];
 };
 
-// A service login and an operator login: the Client tells the service and sends `OPER`
+// The service the Client tells at `001`, if any: none when a SASL login logged Self in.
+const toldAtWelcome = ({ identify, login }: NetworkConfiguration, requested: readonly string[]) =>
+  identify._tag === "Service" && !(login._tag === "Sasl" && requested.includes("sasl"))
+    ? identify
+    : undefined;
+
+// Telling a service and an operator login: the Client tells the service and sends `OPER`
 // at `001`, in that order.
-const told = ({ login, oper }: NetworkConfiguration) => [
-  ...(login._tag === "Service"
-    ? [
-        `>> {Identify credential=${login.password}${login.account === undefined ? "" : ` account=${login.account}`} service=${login.service}}`,
-      ]
-    : []),
-  ...(oper._tag === "Login" ? [`>> {Oper credential=${oper.password} name=${oper.name}}`] : []),
-];
+const told = (configuration: NetworkConfiguration, requested: readonly string[]) => {
+  const service = toldAtWelcome(configuration, requested);
+  const { oper } = configuration;
+
+  return [
+    ...(service === undefined
+      ? []
+      : [
+          `>> {Identify credential=${service.password}${service.account === undefined ? "" : ` account=${service.account}`} service=${service.service}}`,
+        ]),
+    ...(oper._tag === "Login" ? [`>> {Oper credential=${oper.password} name=${oper.name}}`] : []),
+  ];
+};
 
 // After the last `005`, the Ircd says Self is logged in to the service with `900`.
-const identified = (configuration: NetworkConfiguration, nick: string, server: string) => {
-  const { login } = configuration;
+const identified = (
+  configuration: NetworkConfiguration,
+  requested: readonly string[],
+  nick: string,
+  server: string
+) => {
+  const service = toldAtWelcome(configuration, requested);
+  const account = service?.account ?? nick;
 
-  return login._tag === "Service"
-    ? [
-        `<< :${server} 900 ${nick} ${nick}!${configuration.username}@iirc.test ${login.account ?? nick} :You are now logged in as ${login.account ?? nick}`,
-      ]
-    : [];
+  return service === undefined
+    ? []
+    : [
+        `<< :${server} 900 ${nick} ${nick}!${configuration.username}@iirc.test ${account} :You are now logged in as ${account}`,
+      ];
 };
 
 /**
@@ -194,14 +211,14 @@ export const registered = (
     sent(user(configuration.username, configuration.realname)),
     ...negotiation,
     `<< :${server} 001 ${nick} :Welcome to the iirc-test Network ${nick}`,
-    ...told(configuration),
+    ...told(configuration, asked),
     `<< :${server} 002 ${nick} :Your host is ${server}, running version test-1`,
     `<< :${server} 003 ${nick} :This server was created at the epoch`,
     `<< :${server} 004 ${nick} ${server} test-1 iow beIklmnostv`,
     ...chunked(isupport, 13).map(
       (tokens) => `<< :${server} 005 ${nick} ${tokens.join(" ")} :are supported by this server`
     ),
-    ...identified(configuration, nick, server)
+    ...identified(configuration, asked, nick, server)
   );
 };
 

@@ -14,7 +14,7 @@ const lines = (...rows: readonly string[]): string => rows.map((row) => `${row}\
 const service = configured({
   channels: [{ name: "#iirc" }],
   commands: ["PRIVMSG HostServ :ON"],
-  login: {
+  identify: {
     _tag: "Service",
     account: "acct",
     password: CredentialName.make("pw"),

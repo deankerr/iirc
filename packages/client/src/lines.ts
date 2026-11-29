@@ -34,7 +34,7 @@ import {
 } from "./channels.ts";
 import { forgetPings, heardCtcp } from "./ctcp.ts";
 import type { Arrival, Meant } from "./feature.ts";
-import { accountChanged, identified, identify } from "./identify.ts";
+import { accountChanged, askedToIdentify, identified, identify } from "./identify.ts";
 import { Instant } from "./ids.ts";
 import type { IntentId } from "./ids.ts";
 import {
@@ -541,6 +541,7 @@ const fold = (
   // Channels the User was in.
   if (meant._tag === "Message") {
     run.news.push(routeMessage(run, meant, source));
+    askedToIdentify(run, meant, source);
   } else if (meant._tag === "Activity") {
     reportActivity(run, meant, arrival, source);
   } else if (meant._tag === "Confirmed") {
@@ -566,10 +567,11 @@ const fold = (
   settled(run, activity);
   foldLive(run, activity);
 
+  // The service may ask about the new nick, whoever changed it, so it is answered again.
   if (selfRenamed) {
     updateOpen(run, (open) =>
       open.presence._tag === "Session"
-        ? { ...open, presence: { ...open.presence, nick: activity.to } }
+        ? { ...open, presence: { ...open.presence, nick: activity.to, toldService: false } }
         : open
     );
   }
@@ -680,6 +682,7 @@ const welcome = (run: Run, line: Line): void => {
       opering: false,
       realname: { _tag: "Known", at: phase.opened, from: "ours", value: realname },
       server: line.source ?? link.ircd.host,
+      toldService: false,
       yielded: false,
     },
   }));

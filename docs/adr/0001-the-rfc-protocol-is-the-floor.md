@@ -9,6 +9,6 @@ Beyond the floor, a feature is added when it is judged worth its cost, and the b
 - Without a capability, a fact is less precise or unknown, and says which. Without `multi-prefix`, `NAMES` gives only a member's highest prefix. Without `server-time`, a Message's time is when it arrived.
 - Where a capability's absence would leave the Daemon wrong, the floor covers it. Without `echo-message`, our own Messages are recorded from what we sent.
 - Behaviour that recovers a fact by polling or guessing is not built by default. Examples are `WHO` polling for away status, and re-reading `NAMES` after a mode change. Each is a feature of its own, added only when judged worthwhile.
-- Nothing is decided from free text an Ircd sends. Account login uses SASL, and identifying to a service by reading its replies is not part of the floor.
+- Nothing is decided from the human-readable text an Ircd puts in a Line for people, such as the last parameter of most numerics, which each Ircd words as it likes. Services like NickServ are not Ircds.
 - Without `chathistory`, anything said while the Daemon is disconnected can't be recovered, and the Gap stays visible.
 - Every scenario is tested with no capabilities, and then across combinations of them.

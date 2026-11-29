@@ -42,6 +42,8 @@
 
 **IRC client**: Any IRC software, such as irssi; another one when it means not iirc. Always the full phrase. _Avoid_: Client
 
+**Service**: A program on a **Network** that speaks as a **User** but is part of no **Ircd**, such as NickServ. _Avoid_: Bot
+
 **Feature**: The **Client**'s support for one IRCv3 capability or ISUPPORT token, or a tight group of them, which refines what the **Client** already works out and is on only while the **Ircd** offers it. _Avoid_: Extension, plugin, cap (for the support rather than what the Ircd offers)
 
 **User**: Any participant on a **Network**, including our own presence there. _Avoid_: Client, person, peer

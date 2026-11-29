@@ -2,7 +2,7 @@ import { NetworkId, TimelineId } from "@iirc/api";
 import { OwnerOptions, ownerDefaults, ownerOptionNames } from "@iirc/api/options";
 import type { OwnerInForce } from "@iirc/api/options";
 import { FontFamily, UiOptions, uiDefaults } from "@iirc/api/ui";
-import { NetworkConfiguration } from "@iirc/client/configuration";
+import { configurationFields, NetworkConfiguration } from "@iirc/client/configuration";
 import { IgnoreMask } from "@iirc/protocol/mask";
 import { Option, Schema } from "effect";
 import * as fc from "fast-check";
@@ -130,7 +130,7 @@ const read = (line: string, context: CommandContext = nowhere) => interpret(line
 
 describe("the options, derived from the Schema", () => {
   it("has a field for every field of the settings, each described", () => {
-    const keys = Object.keys(NetworkConfiguration.fields).toSorted();
+    const keys = Object.keys(configurationFields).toSorted();
 
     expect({
       described: fields.every((field) => field.description !== ""),
@@ -160,14 +160,17 @@ describe("the options, derived from the Schema", () => {
         "network.libera.enabled",
         "network.libera.fallbackEncoding",
         "network.libera.highlights",
+        "network.libera.identify",
+        "network.libera.identify.account",
+        "network.libera.identify.password",
+        "network.libera.identify.service",
+        "network.libera.identify.wait",
         "network.libera.ignores",
         "network.libera.login",
         "network.libera.login.required",
         "network.libera.login.account",
         "network.libera.login.mechanism",
         "network.libera.login.password",
-        "network.libera.login.service",
-        "network.libera.login.wait",
         "network.libera.nicks",
         "network.libera.oper",
         "network.libera.oper.name",
@@ -210,6 +213,11 @@ describe("the options, derived from the Schema", () => {
         value: { _tag: "Shown", text: "windows-1252" },
       },
       highlights: { starts: "", value: { _tag: "Shown", text: "" } },
+      identify: { starts: "none", value: { _tag: "Shown", text: "none" } },
+      "identify.account": { starts: "unset", value: { _tag: "Unset" } },
+      "identify.password": { starts: "libera.identify.password", value: { _tag: "Unset" } },
+      "identify.service": { starts: "NickServ", value: { _tag: "Unset" } },
+      "identify.wait": { starts: "5", value: { _tag: "Unset" } },
       ignores: { starts: "", value: { _tag: "Shown", text: "" } },
       login: { starts: "none", value: { _tag: "Shown", text: "sasl" } },
       "login.account": { starts: "the first nick", value: { _tag: "Shown", text: "dean" } },
@@ -219,8 +227,6 @@ describe("the options, derived from the Schema", () => {
         value: { _tag: "Credential", held: true, name: "libera.sasl" },
       },
       "login.required": { starts: "off", value: { _tag: "Shown", text: "on" } },
-      "login.service": { starts: "NickServ", value: { _tag: "Unset" } },
-      "login.wait": { starts: "5", value: { _tag: "Unset" } },
       nicks: { starts: undefined, value: { _tag: "Shown", text: "dean, dean_" } },
       oper: { starts: "none", value: { _tag: "Shown", text: "none" } },
       "oper.name": { starts: "the first nick", value: { _tag: "Unset" } },
@@ -239,33 +245,38 @@ describe("the options, derived from the Schema", () => {
     });
   });
 
-  it("shows a service login's fields, sharing the account and password with SASL's", () => {
-    const service = decode({
-      ...plain,
-      login: {
+  it("shows what is told to a service apart from a SASL login, each with its own account and password", () => {
+    const both = decode({
+      ...full,
+      identify: {
         _tag: "Service",
-        account: "dean",
-        password: "libera.login.password",
+        password: "libera.identify.password",
         service: "NickServ",
         wait: 5,
       },
     });
 
-    const login = optionsOf(libera, service, new Set(["libera.login.password"])).filter((option) =>
-      option.name.startsWith("network.libera.login")
-    );
+    const told = optionsOf(libera, both, new Set(["libera.sasl", "libera.identify.password"]))
+      .filter(
+        (option) =>
+          option.name.startsWith("network.libera.identify") ||
+          option.name.startsWith("network.libera.login.")
+      )
+      .map((option) => [option.name, option.value]);
 
-    expect(login.map((option) => [option.name, option.value])).toStrictEqual([
-      ["network.libera.login", { _tag: "Shown", text: "service" }],
-      ["network.libera.login.required", { _tag: "Unset" }],
-      ["network.libera.login.account", { _tag: "Shown", text: "dean" }],
-      ["network.libera.login.mechanism", { _tag: "Unset" }],
+    expect(told).toStrictEqual([
+      ["network.libera.identify", { _tag: "Shown", text: "service" }],
+      ["network.libera.identify.account", { _tag: "Unset" }],
       [
-        "network.libera.login.password",
-        { _tag: "Credential", held: true, name: "libera.login.password" },
+        "network.libera.identify.password",
+        { _tag: "Credential", held: true, name: "libera.identify.password" },
       ],
-      ["network.libera.login.service", { _tag: "Shown", text: "NickServ" }],
-      ["network.libera.login.wait", { _tag: "Shown", text: "5" }],
+      ["network.libera.identify.service", { _tag: "Shown", text: "NickServ" }],
+      ["network.libera.identify.wait", { _tag: "Shown", text: "5" }],
+      ["network.libera.login.required", { _tag: "Shown", text: "on" }],
+      ["network.libera.login.account", { _tag: "Shown", text: "dean" }],
+      ["network.libera.login.mechanism", { _tag: "Shown", text: "plain" }],
+      ["network.libera.login.password", { _tag: "Credential", held: true, name: "libera.sasl" }],
     ]);
   });
 });
@@ -733,31 +744,35 @@ describe("editing", () => {
     });
   });
 
-  it("sets up a service login, keeping a shared field of the member in force", () => {
-    const service = valueOf(set(libera, plain, ["login"], "service"));
+  it("sets up telling a service by any of its fields, leaving a SASL login as it is", () => {
+    const service = valueOf(set(libera, plain, ["identify"], "service"));
+    const fromSasl = valueOf(set(libera, full, ["identify", "wait"], "10"));
 
     expect({
-      account: valueOf(set(libera, service, ["login", "account"], "other")).login,
-      fromSasl: valueOf(set(libera, full, ["login", "wait"], "10")).login,
-      service: service.login,
-      tooLong: set(libera, service, ["login", "wait"], "61")._tag,
+      account: valueOf(set(libera, service, ["identify", "account"], "other")).identify,
+      fromSasl: [fromSasl.identify, fromSasl.login],
+      service: service.identify,
+      tooLong: set(libera, service, ["identify", "wait"], "61")._tag,
     }).toStrictEqual({
       account: {
         _tag: "Service",
         account: "other",
-        password: "libera.login.password",
+        password: "libera.identify.password",
         service: "NickServ",
         wait: 5,
       },
-      fromSasl: {
-        _tag: "Service",
-        password: "libera.login.password",
-        service: "NickServ",
-        wait: 10,
-      },
+      fromSasl: [
+        {
+          _tag: "Service",
+          password: "libera.identify.password",
+          service: "NickServ",
+          wait: 10,
+        },
+        full.login,
+      ],
       service: {
         _tag: "Service",
-        password: "libera.login.password",
+        password: "libera.identify.password",
         service: "NickServ",
         wait: 5,
       },
@@ -765,14 +780,14 @@ describe("editing", () => {
     });
   });
 
-  it("unsets a service login's account to none, and a SASL login's to the first nick", () => {
-    const service = valueOf(set(libera, plain, ["login"], "service"));
-    const named = valueOf(set(libera, service, ["login", "account"], "other"));
-    const unnamed = valueOf(unset(libera, named, ["login", "account"]));
+  it("unsets the account told to a service to none, and a SASL login's to the first nick", () => {
+    const service = valueOf(set(libera, plain, ["identify"], "service"));
+    const named = valueOf(set(libera, service, ["identify", "account"], "other"));
+    const unnamed = valueOf(unset(libera, named, ["identify", "account"]));
 
     const account = (configuration: Configuration) =>
       optionsOf(libera, configuration, new Set()).find(
-        (option) => option.name === "network.libera.login.account"
+        (option) => option.name === "network.libera.identify.account"
       );
 
     expect({
@@ -782,11 +797,11 @@ describe("editing", () => {
           "account",
         ])
       ).login,
-      service: unnamed.login,
+      service: unnamed.identify,
       shown: [account(unnamed)?.starts, account(unnamed)?.value],
     }).toStrictEqual({
       sasl: full.login,
-      service: service.login,
+      service: service.identify,
       shown: ["unset", { _tag: "Unset" }],
     });
   });

@@ -120,6 +120,12 @@ type Presence =
        * `undefined` once they need not wait.
        */
       readonly identifying: Instant | undefined;
+      /**
+       * Whether Self has told the service its password since the Session began or Self's
+       * nick last changed. Until it has, a request from the service is answered; after,
+       * one is only shown, so no reply from the service starts a loop.
+       */
+      readonly toldService: boolean;
       /** Whether an `OPER` sent as the Session began still awaits the Ircd's answer. */
       readonly opering: boolean;
     };
