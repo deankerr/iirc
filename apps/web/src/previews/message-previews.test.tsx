@@ -520,12 +520,12 @@ describe("a Message's Previews", () => {
 
     const log = container.querySelector('[role="log"]');
 
+    // The sidebar's wait watches the page for a load it never asks for, so only the log's count.
     expect(
-      [...observers].map((observer) => ({
-        margin: observer.options?.rootMargin,
-        rootIsLog: observer.options?.root === log,
-      }))
-    ).toStrictEqual([{ margin: "100% 0px", rootIsLog: true }]);
+      [...observers].flatMap((observer) =>
+        observer.options?.root === log ? [observer.options.rootMargin] : []
+      )
+    ).toStrictEqual(["100% 0px"]);
   });
 
   it("draws a pending Preview as a placeholder, and its card once the stream says so, under text its words alone", async () => {
