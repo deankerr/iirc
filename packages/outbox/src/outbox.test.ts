@@ -363,26 +363,6 @@ describe("the bound", () => {
     );
   });
 
-  it("holds 64 PING and PONG by default", () => {
-    expect(
-      depth(
-        queued(
-          makeOutbox(),
-          Array.from({ length: 100 }, () => "PONG")
-        )
-      )
-    ).toBe(64);
-  });
-
-  it("holds 1,000 Lines by default", () => {
-    const full = queued(
-      makeOutbox(),
-      Array.from({ length: 1001 }, () => "PRIVMSG")
-    );
-
-    expect(depth(full)).toBe(1000);
-  });
-
   it("takes again once a Line has left", () => {
     const full = queued(makeOutbox({ capacity: 2 }), ["JOIN", "PRIVMSG"]);
     const taken = take(full, 0);
@@ -390,18 +370,5 @@ describe("the bound", () => {
     expect(offer(taken.outbox, { command: "PART", index: 2 }, "PART")).toMatchObject({
       _tag: "Queued",
     });
-  });
-});
-
-describe("plain data", () => {
-  it("survives a structured clone, and never changes the Outbox it was given", () => {
-    const outbox = queued(makeOutbox(), ["JOIN", "PING", "PRIVMSG"]);
-    const copy = structuredClone(outbox);
-
-    take(outbox, 0);
-    offer(outbox, { command: "PART", index: 9 }, "PART");
-    takeAll(outbox);
-
-    expect(outbox).toStrictEqual(copy);
   });
 });

@@ -2,7 +2,7 @@
 
 The byte store port: keeps bytes by their hash. It knows nothing of names, types, links, or what refers to the bytes it keeps. Whatever keeps those keeps the hash, and asks for the bytes by it.
 
-The in-memory adapter and the laws are exported from `@iirc/byte-store/testing`.
+The laws are exported from `@iirc/byte-store/testing`.
 
 ```ts
 import { ByteStore } from "@iirc/byte-store";
@@ -32,11 +32,11 @@ Sha256                                             // a Schema: 64 lower-case he
 
 ## The laws
 
-`@iirc/byte-store/testing` holds `byteStoreLaws`, the laws every adapter keeps, as data, and `makeMemoryByteStore`, the in-memory adapter that keeps them. Each law is checked against a harness of two views of one fresh, empty store: `store`, which reaches it, and `unreachable`, which cannot, so the laws can show that an unreachable store is unavailable and never not found, and that what it held is still there once reached. A law is checked with `holds` from `@iirc/runtime/testing`, as the Runtime's ports' laws are.
+`@iirc/byte-store/testing` holds `byteStoreLaws`, the laws every adapter keeps, as data. Each law is checked against a harness of two views of one fresh, empty store: `store`, which reaches it, and `unreachable`, which cannot, so the laws can show that an unreachable store is unavailable and never not found, and that what it held is still there once reached. A law is checked with `holds` from `@iirc/runtime/testing`, as the Runtime's ports' laws are.
 
 ```ts
 it.each(byteStoreLaws)("$name", async (law) => {
-  await expect(Effect.runPromise(holds(law, makeMemoryByteStore))).resolves.toBeUndefined();
+  await expect(Effect.runPromise(holds(law, harness))).resolves.toBeUndefined();
 });
 ```
 

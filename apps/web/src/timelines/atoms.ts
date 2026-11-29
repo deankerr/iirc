@@ -662,7 +662,7 @@ const follower = (registry: AtomRegistry.AtomRegistry, changes: Stream.Stream<Ti
  * Where this device keeps its layout. It is never an option under `ui`, since a phone shows
  * one Pane at a time anyway.
  */
-export const layoutKey = "iirc.layout";
+const layoutKey = "iirc.layout";
 
 /** The layout as this device keeps it, as JSON text, or none while one kept waits. */
 const layoutKept = Atom.make((get) => {

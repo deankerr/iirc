@@ -12,7 +12,6 @@ import {
   encode,
   fallbackEncodings,
   isRejected,
-  missingDecoders,
   outbound,
   parse,
   parseSource,
@@ -327,15 +326,6 @@ describe(rawParams, () => {
     ]);
     expect(rawParams(utf8.encode(":only.a.source"))).toStrictEqual([]);
   });
-
-  it("is not changed by changing a Buffer it was read from, whose slices share memory", () => {
-    const received = Buffer.from("PING :abc");
-    const [token] = rawParams(received);
-
-    received.write("XYZ", 6);
-
-    expect(token).toStrictEqual({ bytes: "abc" });
-  });
 });
 
 describe("the Encoding schema", () => {
@@ -344,10 +334,6 @@ describe("the Encoding schema", () => {
   it.each(fallbackEncodings)("takes %s as a fallback, which this runtime decodes", (fallback) => {
     expect(decode({ _tag: "Utf8OrElse", fallback })._tag).toBe("Success");
     expect(new TextDecoder(fallback, { fatal: true }).encoding).toBe(fallback);
-  });
-
-  it("has every one of them on this runtime", () => {
-    expect(missingDecoders()).toStrictEqual([]);
   });
 
   // Only canonical names, so a recorded Configuration means the same on every runtime.

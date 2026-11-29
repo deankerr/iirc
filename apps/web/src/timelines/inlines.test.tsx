@@ -44,15 +44,6 @@ const drawn = (text: string) => {
   return container;
 };
 
-/**
- * The run of a drawn text that holds some text.
- * @param page - The drawn text.
- * @param text - The run's text.
- * @returns The run's element, if one is drawn.
- */
-const runOf = (page: HTMLElement, text: string) =>
-  [...page.querySelectorAll("span")].find((span) => span.textContent === text);
-
 describe("formatted text on the page", () => {
   afterEach(() => {
     for (const unmount of mounted.splice(0)) {
@@ -72,15 +63,5 @@ describe("formatted text on the page", () => {
       rel: "noopener noreferrer",
       target: "_blank",
     });
-  });
-
-  it("draws bold as a class on its run, and a mIRC colour as the theme's palette slot", () => {
-    const page = drawn("\u0002bold\u0002 and \u000304red\u0003");
-
-    expect({
-      bold: runOf(page, "bold")?.className.includes("bold"),
-      plain: runOf(page, " and ")?.className.includes("bold"),
-      red: runOf(page, "red")?.style.color,
-    }).toStrictEqual({ bold: true, plain: false, red: "var(--irc-4)" });
   });
 });

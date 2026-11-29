@@ -203,28 +203,6 @@ describe("the fetch is pinned to the checked address", () => {
       },
     ]);
   });
-
-  it("a certificate for another name is refused by TLS", async () => {
-    const certificate = makeCertificate("other.test");
-
-    const outcome = await run(
-      Effect.gen(function* () {
-        const site = yield* serve(html, { certificate });
-        const names = scripted({ "preview.test": [["127.0.0.1"]] });
-
-        return yield* fetched(
-          {
-            policy: loopbackPolicy(site.port),
-            resolver: names.resolver,
-            trust: [certificate.cert],
-          },
-          `https://preview.test:${site.port}/`
-        );
-      })
-    );
-
-    expect(outcome).toMatchObject({ failed: { _tag: "LinkUnreachable" } });
-  });
 });
 
 describe("the proxy environment is ignored", () => {

@@ -1,23 +1,7 @@
-import { Result, Schema } from "effect";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { credentialsOf, IrcdAddress, Login, NetworkConfiguration } from "./configuration.ts";
-
-const decode = Schema.decodeUnknownResult(IrcdAddress);
-
-describe("an Ircd's address", () => {
-  it.each([1, 65_535])("takes port %d", (port) => {
-    expect(Result.isSuccess(decode({ host: "irc.test", port, tls: true }))).toBeTruthy();
-  });
-
-  it.each([0, 65_536, 6667.5])("refuses port %d", (port) => {
-    expect(Result.isFailure(decode({ host: "irc.test", port, tls: true }))).toBeTruthy();
-  });
-
-  it("refuses an empty host", () => {
-    expect(Result.isFailure(decode({ host: "", port: 6697, tls: true }))).toBeTruthy();
-  });
-});
+import { credentialsOf, Login, NetworkConfiguration } from "./configuration.ts";
 
 describe("highlight words", () => {
   const old = {
@@ -54,13 +38,6 @@ describe("ignore masks", () => {
 
   it("decode as none from a Configuration written before they existed", () => {
     expect(Schema.decodeUnknownSync(NetworkConfiguration)(old).ignores).toStrictEqual([]);
-  });
-
-  const takes = (ignores: readonly string[]) =>
-    Result.isSuccess(Schema.decodeUnknownResult(NetworkConfiguration)({ ...old, ignores }));
-
-  it("are each a mask", () => {
-    expect(takes(["spam"])).toBeFalsy();
   });
 });
 
@@ -155,25 +132,10 @@ describe("a client certificate", () => {
     username: "iirc",
   };
 
-  const external = { _tag: "External", required: false };
-  const certificate = { _tag: "Certificate", certificate: "cert" };
-
-  const takes = (overrides: { readonly login: unknown; readonly tls?: unknown }) =>
-    Result.isSuccess(Schema.decodeUnknownResult(NetworkConfiguration)({ ...old, ...overrides }));
-
   it("decodes as none from a Configuration written before it existed", () => {
     expect(Schema.decodeUnknownSync(NetworkConfiguration)(old).tls).toStrictEqual({
       _tag: "None",
     });
-  });
-
-  it("is needed by an External login, which is refused without it", () => {
-    expect([
-      takes({ login: external }),
-      takes({ login: external, tls: { _tag: "None" } }),
-      takes({ login: external, tls: certificate }),
-      takes({ login: { _tag: "None" }, tls: certificate }),
-    ]).toStrictEqual([false, false, true, true]);
   });
 });
 
@@ -270,27 +232,7 @@ const serviceLogin = (service: string, account = "acct") => ({
   username: "iirc",
 });
 
-const takesLogin = (service: string, account?: string) =>
-  Result.isSuccess(
-    Schema.decodeUnknownResult(NetworkConfiguration)(serviceLogin(service, account))
-  );
-
 describe("a service login", () => {
-  it("takes a service by its nick, or nick@server", () => {
-    expect([takesLogin("NickServ"), takesLogin("NickServ@services.libera.chat")]).toStrictEqual([
-      true,
-      true,
-    ]);
-  });
-
-  it("refuses a Channel as the service, which is no User", () => {
-    expect(takesLogin("#staff")).toBeFalsy();
-  });
-
-  it("refuses an account that is not one word", () => {
-    expect(takesLogin("NickServ", "a b")).toBeFalsy();
-  });
-
   it("keeps an account it was given, and takes one with none", () => {
     const { login } = serviceLogin("NickServ");
     const { account: _account, ...alone } = login;

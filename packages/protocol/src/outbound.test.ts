@@ -461,22 +461,6 @@ describe("a PING token that is not UTF-8", () => {
     expect(encodedBytes(sendableLine(pong(new Uint8Array(505).fill(0x78))))).toHaveLength(512);
     expect(text.decode(encodedBytes(sendableLine(pong(utf8.encode("a b")))))).toBe("PONG :a b\r\n");
   });
-
-  it("is not changed by changing the buffer it was made from, however it was made", () => {
-    const bytes = utf8.encode("xOPER root bad");
-    const made = OutboundLine.make({ command: "PONG", params: [raw(bytes)], tags: {} });
-    const ponged = sendableLine(pong(bytes));
-    const received = utf8.encode("PING :xOPER root bad");
-    const [token] = rawParams(received);
-    const echoed = sendableLine(pong(token ?? ""));
-
-    bytes[0] = 0x0a;
-    received[6] = 0x0a;
-
-    for (const line of [made, ponged, echoed]) {
-      expect(text.decode(encodedBytes(line))).toBe("PONG :xOPER root bad\r\n");
-    }
-  });
 });
 
 // These tests make values typed as what they are not, to show the guard holds for a

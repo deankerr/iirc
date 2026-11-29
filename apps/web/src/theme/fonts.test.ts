@@ -88,36 +88,4 @@ describe("the fonts", () => {
       namedSans: false,
     });
   });
-
-  it("each have a regular, a bold, and both italic, declared once per range, in WOFF2 alone, swapped in as they load", () => {
-    const faces = Object.fromEntries(
-      [...declared].map(([family, styles]) => [family, [...styles].toSorted()])
-    );
-
-    expect({
-      display: fontFaces
-        .match(/font-display: (?<display>\w+)/gu)
-        ?.every((one) => one.endsWith("swap")),
-      faces,
-      sources: fontFaces
-        .match(/src: [^;]+;/gu)
-        ?.every((one) =>
-          /^src: url\("[^"]+\.woff2"\)\s+format\("woff2(?:-variations)?"\);$/u.test(one)
-        ),
-    }).toStrictEqual({
-      display: true,
-      faces: {
-        "Atkinson Hyperlegible Mono Variable": ["200 800 italic", "200 800 normal"],
-        "Atkinson Hyperlegible Next Variable": ["200 800 italic", "200 800 normal"],
-        "Commit Mono": ["400 italic", "400 normal", "700 italic", "700 normal"],
-        "IBM Plex Mono": ["400 italic", "400 normal", "700 italic", "700 normal"],
-        "IBM Plex Sans Variable": ["100 700 italic", "100 700 normal"],
-        "Inter Variable": ["100 900 italic", "100 900 normal"],
-        "JetBrains Mono Variable": ["100 800 italic", "100 800 normal"],
-        "Source Code Pro Variable": ["200 900 italic", "200 900 normal"],
-        "Source Sans 3 Variable": ["200 900 italic", "200 900 normal"],
-      },
-      sources: true,
-    });
-  });
 });

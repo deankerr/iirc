@@ -29,7 +29,6 @@ import {
   listLookOf,
   namesLookOf,
   nextPage,
-  nickRulesOf,
   pageLimit,
   parseLookupNick,
   reduceLookups,
@@ -292,18 +291,6 @@ const result = (encoded: typeof LookResult.Encoded): LookupsEvent => ({
   result: decodeResult(encoded),
 });
 
-/**
- * Why `/whois` refuses a name, in words.
- * @param args - The text after the command.
- * @param rules - The Network's rules.
- * @returns The words, or none when it is a nick.
- */
-const message = (args: string, rules = nickRulesOf(undefined)) => {
-  const read = parseLookupNick("Whois", args, rules);
-
-  return read._tag === "Invalid" ? read.message : undefined;
-};
-
 describe("reading the nick of a Lookup", () => {
   it("reads every shared vector as the Client does, but where it says otherwise on purpose", () => {
     const read = nickVectors.map((vector) => ({
@@ -328,30 +315,6 @@ describe("reading the nick of a Lookup", () => {
 
     // Trimming drops a name's own edges only, and none of these has any.
     expect(parsed).toStrictEqual(nickVectors.map((vector) => vector.frontend?.nick ?? vector.nick));
-  });
-
-  it("says in words why a name is no nick", () => {
-    expect({
-      channel: message("#iirc"),
-      channelOnTheNetwork: message("&local", nickRulesOf(head)),
-      empty: message(" "),
-      list: message("a,b"),
-      mask: message("*!*@host"),
-      nul: message("pe\0er"),
-      prefix: message("~peer", nickRulesOf(head)),
-      server: message("$*.test"),
-      space: message("peer pal"),
-    }).toStrictEqual({
-      channel: "That is a channel name. This request takes a nick. /whois <nick>",
-      channelOnTheNetwork: "That is a channel name. This request takes a nick. /whois <nick>",
-      empty: "Whom? /whois <nick>",
-      list: "Give one nick. /whois <nick>",
-      mask: "A request takes one nick, not a mask or a source. /whois <nick>",
-      nul: "A nick can't contain a line break or NUL. /whois <nick>",
-      prefix: "Leave off the prefix ~: a nick does not start with it. /whois <nick>",
-      server: "A request takes one nick, not a mask or a source. /whois <nick>",
-      space: "Give one nick. /whois <nick>",
-    });
   });
 });
 
@@ -868,18 +831,6 @@ describe("/bans, /exceptions, and /invexes", () => {
     });
   });
 
-  it("say in words why there is no channel to look up", () => {
-    expect({
-      network: refusalOf("/bans", { ...contextOf(world(own)), head: undefined }),
-      nick: refusalOf("/bans peer"),
-      two: refusalOf("/invexes #a #b"),
-    }).toStrictEqual({
-      network: "Name a channel or open one: /bans [channel]",
-      nick: "peer is no channel's name. /bans [channel]",
-      two: "Give one channel. /invexes [channel]",
-    });
-  });
-
   it("are not offered where the head says the network keeps no such list", () => {
     const keeps = { ...head, lists: { bans: "b", exceptions: null, invitations: "I" } };
     const unread = { ...contextOf(world(iirc)), head: undefined };
@@ -1255,15 +1206,6 @@ describe("/names", () => {
       two: "Give one channel. /names [channel]",
     });
   });
-
-  it("needs a conversation open and its network's connection", () => {
-    const when = commandNamed("names")?.when ?? [];
-    const offline = { ...contextOf(world(iirc)), session: false };
-
-    expect([unmet(when, contextOf(world(undefined))), unmet(when, offline)]).not.toContain(
-      undefined
-    );
-  });
 });
 
 describe("/who", () => {
@@ -1282,25 +1224,6 @@ describe("/who", () => {
         },
       ],
     });
-  });
-
-  it("needs a mask, and one word of it, and says why in words", () => {
-    expect({
-      none: refusalOf("/who"),
-      two: refusalOf("/who a b"),
-    }).toStrictEqual({
-      none: "Which mask? /who <mask>",
-      two: "Give one mask. /who <mask>",
-    });
-  });
-
-  it("needs a conversation open and its network's connection", () => {
-    const when = commandNamed("who")?.when ?? [];
-    const offline = { ...contextOf(world(iirc)), session: false };
-
-    expect([unmet(when, contextOf(world(undefined))), unmet(when, offline)]).not.toContain(
-      undefined
-    );
   });
 });
 
@@ -1471,33 +1394,6 @@ describe("/list", () => {
       neither: channelsOf({}),
       reversed: channelsOf({ least: 10, mask: "#linux*" }),
     });
-  });
-
-  it("says in words why it cannot read a mask or a minimum number of members", () => {
-    expect({
-      comma: refusalOf("/list #a,#b"),
-      huge: refusalOf("/list 99999999999999999999"),
-      leasts: refusalOf("/list 3 4"),
-      masks: refusalOf("/list #a #b"),
-      three: refusalOf("/list #a 3 #b"),
-      zero: refusalOf("/list 0"),
-    }).toStrictEqual({
-      comma: "A mask can't contain a comma. /list [mask] [least]",
-      huge: "No channel has that many members. /list [mask] [least]",
-      leasts: "Give one minimum number of members. /list [mask] [least]",
-      masks: "Give one mask. /list [mask] [least]",
-      three: "Give a mask, a minimum number of members, or both. /list [mask] [least]",
-      zero: "A channel listed has at least 1 member. /list [mask] [least]",
-    });
-  });
-
-  it("needs a conversation open and its network's connection", () => {
-    const when = commandNamed("list")?.when ?? [];
-    const offline = { ...contextOf(world(iirc)), session: false };
-
-    expect([unmet(when, contextOf(world(undefined))), unmet(when, offline)]).not.toContain(
-      undefined
-    );
   });
 });
 

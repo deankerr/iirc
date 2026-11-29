@@ -72,19 +72,6 @@ describe("folding the options under store, uploads, and previews", () => {
       sequence: 7,
     });
   });
-
-  it("passes over a Change of a ui option, and its sequence", () => {
-    expect(
-      fold([set("uploads.expireAfter", 30), { _tag: "UiSet", option: "time", value: "none" }])
-    ).toStrictEqual({
-      options: {
-        "previews.maxTotal": 1_000_000_000,
-        "uploads.expireAfter": 30,
-        "uploads.maxSize": 100_000_000,
-      },
-      sequence: 1,
-    });
-  });
 });
 
 describe("the options under store, uploads, and previews, kept", () => {

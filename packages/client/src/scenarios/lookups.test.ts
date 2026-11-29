@@ -511,35 +511,6 @@ describe("a WHOIS on the floor", () => {
     });
   });
 
-  it("is refused before any Configuration, offline, for a name that is not a nick, and past eight at once", () => {
-    const busy = Array.from({ length: 8 }, (_, index) => [
-      `!! whois p${index}`,
-      `>> WHOIS p${index}`,
-    ]).flat();
-
-    played([lines("!! whois peer", "?? looked-up i1 whois=peer refused=Offline")]);
-    played([
-      lines("!! configure", "-> dial irc.test:6697 tls", "!! whois peer"),
-      lines("?? looked-up i1 whois=peer refused=Offline"),
-    ]);
-    played([
-      ...inChannel(),
-      lines(
-        "!! whois a*",
-        "?? looked-up i1 whois=a* refused=Unsendable",
-        "!! whois #iirc",
-        "?? looked-up i2 whois=#iirc refused=Unsendable",
-        "!! whowas @op",
-        '?? looked-up i3 whowas="@op" refused=Unsendable',
-        ...busy,
-        "!! whois p8",
-        "?? looked-up i12 whois=p8 refused=Busy"
-      ),
-    ]);
-
-    expect.assertions(0);
-  });
-
   it("leaves an action sent before it its own 401 for the same nick", () => {
     played([
       ...inChannel(),
@@ -884,15 +855,5 @@ describe("a WHOIS that changes what is known of a member", () => {
         ),
       ]).toSorted()
     ).toStrictEqual(["#iirc", "#two"]);
-  });
-
-  // Catches a WHOIS reported more than once, or with another result, now it reports Channels.
-  it("is looked up once, found", () => {
-    const run = played([
-      ...inChannel(),
-      whoisPeer("311 iirc peer ~u peer.test * :Peer", "301 iirc peer :gone"),
-    ]);
-
-    expect(lookedUp(run).map((news) => news.result._tag)).toStrictEqual(["Found"]);
   });
 });

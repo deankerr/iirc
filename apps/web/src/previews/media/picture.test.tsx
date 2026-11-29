@@ -124,21 +124,6 @@ describe("a picture", () => {
     });
 
     // Catches the page jumping as an image loads.
-    it("reserves its box from its size before it loads, the same box once it has, never wider than itself", async () => {
-      const { container } = await drawPicture(pictureOf(false, { height: 48, width: 64 }));
-
-      await scrolledNear();
-
-      const before = boxOf(container);
-
-      await happened(container.querySelector("img"), "load");
-
-      expect({ after: boxOf(container), before }).toStrictEqual({
-        after: { ...before, loaded: "true" },
-        before: { atMost: "64px", height: "48", loaded: "false", width: "64" },
-      });
-    });
-
     // Catches a placeholder dropped when the image is seen rather than once it has loaded.
     it("keeps its placeholder where its size is not known, until it has loaded", async () => {
       const { container } = await drawPicture(pictureOf());

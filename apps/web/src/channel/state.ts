@@ -35,7 +35,7 @@ const membersKey = "iirc.members";
  * Whether the members show beside each Channel wide enough to hold them, on this device,
  * as it last chose: hidden until it chooses otherwise.
  */
-export const membersShown = Atom.make(readChoice(membersKey) === "on").pipe(Atom.keepAlive);
+const membersShown = Atom.make(readChoice(membersKey) === "on").pipe(Atom.keepAlive);
 
 /** The Panes narrower than `narrowBelow`, by id, as the page measures them. */
 const narrowPanes = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);

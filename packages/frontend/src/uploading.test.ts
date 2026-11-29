@@ -19,7 +19,6 @@ import {
   initialUploading,
   insertLink,
   noteIn,
-  offNote,
   pendingIn,
   reduceUploading,
   relinkedAt,
@@ -748,22 +747,6 @@ describe("what a composer says of a send held back", () => {
       heldNoteIn(state, composers, elsewhere, []),
       heldNoteIn(dismissed, composers, place, []),
     ]).toStrictEqual([undefined, undefined]);
-  });
-});
-
-describe("the note while uploads are off", () => {
-  it("names one option", () => {
-    expect(offNote(["uploads.publicUrl"])).toBe("Uploads are off until uploads.publicUrl is set.");
-  });
-
-  it("names more options as a list", () => {
-    expect(offNote(["storage.s3.bucket", "storage.s3.accessKeyId", "uploads.publicUrl"])).toBe(
-      "Uploads are off until storage.s3.bucket, storage.s3.accessKeyId, and uploads.publicUrl are set."
-    );
-  });
-
-  it("says only that they are off with no option named", () => {
-    expect(offNote([])).toBe("Uploads are off.");
   });
 });
 

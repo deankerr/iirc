@@ -65,15 +65,15 @@ flowchart LR
 
 | Port | Its job | Production adapter | Test adapter |
 | --- | --- | --- | --- |
-| API (driving) | Take the Owner's commands and answer reads | `HttpApi` on Bun, in `@iirc/daemon` | the same handlers through an in-process client |
-| Link listener (driving) | Serve each Upload at its link, and nothing else | `layerLinkListener` in `@iirc/daemon`, on Bun | the same, over a real server on a loopback port |
+| API (driving) | Take the Owner's commands and answer reads | `HttpApi` on Bun, in `@iirc/daemon` | none yet |
+| Link listener (driving) | Serve each Upload at its link, and nothing else | `layerLinkListener` in `@iirc/daemon`, on Bun | none yet |
 | Transport | Dial an Ircd, carry Lines both ways, and say how the Connection ended | `@iirc/transport-bun`: TCP and TLS | the memory Transport in `@iirc/runtime/testing` |
 | Journal | Append durably, read back, and follow the tail | `@iirc/journal-sqlite` | the memory Journal |
 | Vault | Hold Credentials, and give a value at the last moment | `@iirc/vault-file` | the memory Vault |
 | Clock | Tell the time, and wait until a time | Effect's `Clock` | Effect's `TestClock` |
-| Timeline store | Keep the Timelines folded from News, and answer windows, changes, and searches | `@iirc/timeline-store-sqlite` | the memory store in `@iirc/timeline-store/testing` |
-| Preview cache | Keep each link's Preview, or why it failed, by the link, with when it was fetched and last shown | `@iirc/preview-cache-sqlite` | the memory cache in `@iirc/preview-cache/testing` |
-| Byte store | Keep bytes by their hash | `@iirc/byte-store-s3`: an S3-compatible bucket, where the Uploads keep their bytes | the memory store in `@iirc/byte-store/testing` |
+| Timeline store | Keep the Timelines folded from News, and answer windows, changes, and searches | `@iirc/timeline-store-sqlite` | none yet |
+| Preview cache | Keep each link's Preview, or why it failed, by the link, with when it was fetched and last shown | `@iirc/preview-cache-sqlite` | none yet |
+| Byte store | Keep bytes by their hash | `@iirc/byte-store-s3`: an S3-compatible bucket, where the Uploads keep their bytes | none yet |
 | Link fetch | Fetch a stranger's link, bounded, or refuse it | `@iirc/link-fetch-bun`: the guard, through which the Daemon fetches Previews | the fake in `@iirc/link-fetch/testing` |
 
 Ports are named for the job, not the technology behind them. A port has laws that every adapter of it must pass, so a new adapter proves itself against the same tests as the fake: the Runtime's in `@iirc/runtime/testing`, the Timeline store's in `@iirc/timeline-store/testing`, the Preview cache's in `@iirc/preview-cache/testing`, and the byte store's in `@iirc/byte-store/testing`. The link fetch is the exception: its fake answers whatever it is told, so the guard proves itself against adversarial tests of its own.

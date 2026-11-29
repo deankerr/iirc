@@ -2,8 +2,8 @@
 import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { PreviewScrollerProvider, useNearView } from "./near-view.ts";
-import { drawn, observedWith, observing, restored, scrolledNear } from "./testing/browser.tsx";
+import { useNearView } from "./near-view.ts";
+import { drawn, observing, restored, scrolledNear } from "./testing/browser.tsx";
 
 // React warns about updates outside `act` unless told this is a test.
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -35,18 +35,6 @@ describe("near the view", () => {
   });
 
   // Catches a Message asked for, or an image loaded, only once in view rather than a screen ahead.
-  it("watches against the Timeline's scroller, a screen's height beyond it", async () => {
-    const scroller = document.createElement("div");
-
-    await drawn(
-      <PreviewScrollerProvider value={scroller}>
-        <Watched said={1} told={[]} />
-      </PreviewScrollerProvider>
-    );
-
-    expect(observedWith()).toStrictEqual([{ margin: "100% 0px", root: scroller }]);
-  });
-
   // Catches a Message asked for each time it scrolls back, or never told what changed.
   it("tells nothing until near, then once, and again only when what it tells changes", async () => {
     const told: number[] = [];

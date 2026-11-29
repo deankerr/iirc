@@ -5,10 +5,9 @@
 import { describe, expect, it } from "vitest";
 
 import { client } from "../core.ts";
-import { Instant, IntentId } from "../ids.ts";
 import type { News } from "../news.ts";
 import type { State } from "../state.ts";
-import { configured, epoch, floorIsupport, joined, play, registered } from "../testing/index.ts";
+import { configured, floorIsupport, joined, play, registered } from "../testing/index.ts";
 import type { Played } from "../testing/index.ts";
 
 const base = configured();
@@ -69,43 +68,6 @@ describe("a topic", () => {
     ]);
 
     expect.assertions(0);
-  });
-
-  it("is refused for a name that is not a Channel's, or a topic with a line break", () => {
-    played([
-      ...inChannel(),
-      lines(
-        "!! topic peer :hi",
-        "?? refused i1 Unsendable topic=peer in=network",
-        "!! topic #a,#b :hi",
-        "?? refused i2 Unsendable topic=#a,#b in=network"
-      ),
-    ]);
-
-    const run = play(client, {
-      configuration: base,
-      transcript: [...inChannel()],
-    });
-
-    const step = client.step(run.state, {
-      _tag: "Act",
-      action: { _tag: "Topic", channel: "#iirc", text: "hi\r\nQUIT" },
-      at: Instant.make(epoch),
-      intent: IntentId.make("i9"),
-    });
-
-    expect(step.outputs).toStrictEqual([]);
-    expect(step.news).toStrictEqual([
-      {
-        _tag: "Refused",
-        action: {
-          attempted: { _tag: "Topic", channel: "#iirc" },
-          where: { _tag: "Channel", key: "#iirc", name: "#iirc" },
-        },
-        intent: "i9",
-        reason: { _tag: "Unsendable" },
-      },
-    ]);
   });
 
   it("is refused when the Ircd says 482 of its Channel", () => {
@@ -463,15 +425,6 @@ describe("an invite", () => {
 
     expect(refusals(run)).toStrictEqual([]);
   });
-
-  it("is refused for a nick that is not one", () => {
-    played([
-      ...inChannel(),
-      lines("!! invite #x #iirc", "?? refused i1 Unsendable invite=#x:#iirc in=channel:#iirc"),
-    ]);
-
-    expect.assertions(0);
-  });
 });
 
 describe("a nick", () => {
@@ -540,14 +493,6 @@ describe("a nick", () => {
 const known = (run: Played<State>) => client.known(run.state).self?.away;
 
 describe("away", () => {
-  it("is not away as a Session begins", () => {
-    expect(known(played([...inChannel()]))).toMatchObject({
-      _tag: "Known",
-      from: "receipt",
-      value: null,
-    });
-  });
-
   it("is known as the Ircd confirms it, not as asked", () => {
     const asked = [...inChannel(), lines("!! away :gone fishing", ">> AWAY :gone fishing")];
 

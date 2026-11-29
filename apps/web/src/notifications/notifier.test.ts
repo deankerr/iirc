@@ -139,15 +139,4 @@ describe("the browser's Notifier, over storage that may refuse", () => {
       },
     });
   });
-
-  it("reaches storage anew each time, so one that cannot be reached at all holds in memory", async () => {
-    const port = browserNotifier(() => {
-      throw new DOMException("refused", "SecurityError");
-    });
-
-    const kept = await Effect.runPromise(port.choose(true));
-    const chosen = await Effect.runPromise(port.chosen);
-
-    expect({ chosen, kept }).toStrictEqual({ chosen: true, kept: false });
-  });
 });

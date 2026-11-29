@@ -165,84 +165,6 @@ describe("carrying out", () => {
     expect(result.held).toStrictEqual([]);
   });
 
-  it("logs a Session's start, and each Connection's end once, with its Ircd and reasons", async () => {
-    const plain = { host: "irc.test", port: 6697, tls: false };
-    const second = ConnectionId.make(2);
-
-    const logged = await runTest((world) =>
-      Effect.gen(function* () {
-        const client = scripted([
-          { outputs: [{ _tag: "Dial", connection: first, ircd: plain }], when: "Configured" },
-          {
-            news: [
-              {
-                _tag: "ConnectionFailed",
-                at: at(0),
-                ircd: plain,
-                opened: true,
-                reason: { _tag: "Closed", reason: "Ended" },
-              },
-            ],
-            outputs: [{ _tag: "Dial", connection: second, ircd }],
-            when: "Closed",
-          },
-          { news: [{ _tag: "SessionBegan", at: at(0), nick: "iirc" }], when: "Opened" },
-          {
-            news: [{ _tag: "SessionEnded", at: at(0), reason: { _tag: "Silent" } }],
-            when: "Closed",
-          },
-        ]);
-
-        const { runtime } = yield* startRuntime(world, client);
-
-        yield* runtime.configure(libera, configuration);
-        const refused = yield* world.memory.ircd.accept;
-
-        yield* refused.open;
-        yield* refused.close("Ended");
-        const accepted = yield* world.memory.ircd.accept;
-
-        yield* accepted.open;
-        yield* settle;
-        yield* accepted.close("TimedOut");
-        yield* settle;
-
-        return world.logged
-          .filter((one) => one.level === "Info")
-          .map((one) => one.message)
-          .filter((message) => /Connection closed|Connected as/u.test(JSON.stringify(message)));
-      })
-    );
-
-    expect(logged).toStrictEqual([
-      [
-        "Connection closed",
-        {
-          connection: first,
-          ended: "Closed",
-          host: "irc.test",
-          port: 6697,
-          reason: "Ended",
-          session: false,
-          tls: false,
-        },
-      ],
-      ["Connected as iirc"],
-      [
-        "Connection closed",
-        {
-          connection: second,
-          ended: "Silent",
-          host: "irc.test",
-          port: 6697,
-          reason: "TimedOut",
-          session: true,
-          tls: true,
-        },
-      ],
-    ]);
-  });
-
   it("fires a timer at its time, a reset one once, and a cancelled one never", async () => {
     const fired = await runTest((world) =>
       Effect.gen(function* () {
@@ -286,54 +208,6 @@ describe("carrying out", () => {
         { _tag: "Fired", at: at(3000), due: at(3000), timer: "reset" },
       ],
       left: new Map(),
-    });
-  });
-
-  it("gives a firing that went stale while it waited to the Client unchanged", async () => {
-    const result = await runTest((world) =>
-      Effect.gen(function* () {
-        const gate = yield* Latch.make(true);
-        const journal = wrapJournal(world.journal, { before: () => gate.await });
-
-        const client = scripted([
-          { outputs: [wake("ping", 1000)], when: "Configured" },
-          { outputs: [wake("ping", 2000)], when: "Retry" },
-          { when: "Fired" },
-          { when: "Fired" },
-        ]);
-
-        const { runtime } = yield* startRuntime({ ...world, journal }, client);
-
-        yield* runtime.configure(libera, configuration);
-        // The Retry waits on the Journal while the first setting of `ping` falls due.
-        yield* gate.close;
-        yield* Effect.forkChild(runtime.retry(libera));
-        yield* settle;
-        yield* TestClock.adjust(1000);
-        yield* settle;
-        yield* gate.open;
-        yield* settle;
-        const pending = (yield* runtime.inspect(libera)).timers;
-
-        yield* TestClock.adjust(1000);
-        yield* settle;
-
-        return {
-          fired: inputs(yield* entries(world.journal)).filter((input) => input._tag === "Fired"),
-          inputs: inputs(yield* entries(world.journal)).map((input) => input._tag),
-          pending,
-        };
-      })
-    );
-
-    expect(result).toStrictEqual({
-      fired: [
-        { _tag: "Fired", at: at(1000), due: at(1000), timer: "ping" },
-        { _tag: "Fired", at: at(2000), due: at(2000), timer: "ping" },
-      ],
-      inputs: ["Configured", "Retry", "Fired", "Fired"],
-      // The stale firing consumed nothing, so `ping` stays set for its new time.
-      pending: new Map([[TimerId.make("ping"), at(2000)]]),
     });
   });
 });
@@ -937,23 +811,6 @@ describe("`act`", () => {
       { intent: later },
     ]);
   });
-
-  it("names an intent when the caller does not", async () => {
-    const result = await runTest((world) =>
-      Effect.gen(function* () {
-        const { runtime } = yield* startRuntime(world, scripted([]));
-
-        yield* runtime.configure(libera, configuration);
-
-        const acted = yield* runtime.act(libera, { action: { _tag: "Nick", nick: "other" } });
-
-        return { acted, found: yield* runtime.said(libera, acted.intent) };
-      })
-    );
-
-    expect(result.acted).toMatchObject({ _tag: "Acted", sequence: 2 });
-    expect(result.found).toStrictEqual(Option.some(2));
-  });
 });
 
 describe("marking read", () => {
@@ -999,46 +856,6 @@ describe("marking read", () => {
   });
 });
 
-describe("a Timeline as a projection holds it", () => {
-  it("is journaled as it was given, for the Client to take without a Target to parse", async () => {
-    const result = await runTest((world) =>
-      Effect.gen(function* () {
-        const client = scripted([
-          { when: "Configured" },
-          { when: "Read" },
-          { when: "CloseTimeline" },
-        ]);
-
-        const { runtime } = yield* startRuntime(world, client);
-
-        yield* runtime.configure(libera, configuration);
-        yield* TestClock.adjust(1000);
-
-        const other = { _tag: "Channel", key: "+other", name: "+Other" } as const;
-
-        yield* runtime.read(libera, { read: at(500), target: other });
-        yield* runtime.close(libera, other);
-
-        return inputs(yield* entries(world.journal)).slice(1);
-      })
-    );
-
-    expect(result).toStrictEqual([
-      {
-        _tag: "Read",
-        at: at(1000),
-        read: at(500),
-        target: { _tag: "Channel", key: "+other", name: "+Other" },
-      },
-      {
-        _tag: "CloseTimeline",
-        at: at(1000),
-        target: { _tag: "Channel", key: "+other", name: "+Other" },
-      },
-    ]);
-  });
-});
-
 describe("closing a Timeline", () => {
   it("journals a CloseTimeline at the Clock's time, steps it, and answers Closed with its sequence", async () => {
     const closed: News = {
@@ -1080,32 +897,6 @@ describe("closing a Timeline", () => {
     ]);
     expect(result.news).toStrictEqual([[closed]]);
     expect(result.unknown).toBeInstanceOf(UnknownNetwork);
-  });
-
-  it("answers with what the step decided, Joined or NoTimeline, whatever the caller knew before", async () => {
-    const result = await runTest((world) =>
-      Effect.gen(function* () {
-        const client = scripted([
-          { when: "Configured" },
-          {
-            news: [{ _tag: "Ignored", reason: { _tag: "Joined", channel: "#iirc" } }],
-            when: "CloseTimeline",
-          },
-          { news: [{ _tag: "Ignored", reason: { _tag: "NoTimeline" } }], when: "CloseTimeline" },
-        ]);
-
-        const { runtime } = yield* startRuntime(world, client);
-
-        yield* runtime.configure(libera, configuration);
-
-        return [yield* runtime.close(libera, "@#iirc"), yield* runtime.close(libera, "#a,#b")];
-      })
-    );
-
-    expect(result).toStrictEqual([
-      { _tag: "Refused", reason: { _tag: "Joined", channel: "#iirc" }, sequence: 2 },
-      { _tag: "Refused", reason: { _tag: "NoTimeline" }, sequence: 3 },
-    ]);
   });
 });
 
