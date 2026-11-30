@@ -26,6 +26,9 @@ interface Rule {
   readonly plan: (link: URL) => Plan | undefined;
 }
 
+/** The schemes of the web, which a site's own rule matches alone. */
+const web: ReadonlySet<string> = new Set(["http:", "https:"]);
+
 /**
  * A link's media, shown at once with no words.
  * @param link - The link.
@@ -87,7 +90,9 @@ const mediaExtension: Rule = {
 const twimgMedia: Rule = {
   name: "pbs.twimg.com media",
   plan: (link) =>
-    link.hostname === "pbs.twimg.com" && link.pathname.startsWith("/media/")
+    web.has(link.protocol) &&
+    link.hostname === "pbs.twimg.com" &&
+    link.pathname.startsWith("/media/")
       ? show(link, {
           _tag: "Image",
           animated: false,
@@ -106,7 +111,9 @@ const imgurGifv: Rule = {
   plan: (link) => {
     const id = gifv.exec(link.pathname)?.groups?.id;
 
-    return (link.hostname === "i.imgur.com" || link.hostname === "imgur.com") && id !== undefined
+    return web.has(link.protocol) &&
+      (link.hostname === "i.imgur.com" || link.hostname === "imgur.com") &&
+      id !== undefined
       ? show(link, { _tag: "Video", src: `https://i.imgur.com/${id}.mp4` })
       : undefined;
   },

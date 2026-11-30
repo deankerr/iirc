@@ -7,14 +7,16 @@
  * is near the view, and a press opens it larger. An animated one waits for a press where the
  * device reduces motion or `ui.previews.animate` is off. A video or a sound asks for its
  * metadata alone until played, and a player is its poster under a play button, its frame
- * loaded only once pressed. A collapsed Preview keeps its words and unmounts its media,
+ * loaded only once pressed. A Preview starts collapsed where its Message says, through
+ * `StartsCollapsed`, until the Owner expands it. A collapsed Preview keeps its words and
+ * unmounts its media,
  * which stops whatever played.
  *
  * @packageDocumentation
  */
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Image, Media, Player, Preview } from "@iirc/link-rules";
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import { animateShown } from "../options/ui.ts";
@@ -24,6 +26,9 @@ import { Lightbox } from "./lightbox.tsx";
 import { useReducedMotion } from "./reduced-motion.ts";
 
 import styles from "./preview-view.module.css";
+
+/** Whether a Preview the Owner neither collapsed nor expanded starts collapsed where it is drawn. */
+export const StartsCollapsed = createContext(false);
 
 /**
  * What a Preview is called: its title, or else the last part of its link's path, or else
@@ -113,9 +118,7 @@ const PlayerView = ({ name, player }: { readonly name: string; readonly player: 
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
         allowFullScreen
         className={styles.fill}
-        // YouTube refuses to play a frame that sends no referrer, so a frame says the page's
-        // origin alone, and never its path.
-        referrerPolicy="strict-origin"
+        referrerPolicy="no-referrer"
         // oxlint-disable-next-line react/iframe-missing-sandbox -- a player is another site's, which the page's frame-src limits, so its own origin gives it nothing of ours, and it needs both to play
         sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
         src={player.frame}
@@ -221,7 +224,7 @@ const MediaView = ({
  * @returns It.
  */
 export const PreviewView = ({ preview }: { readonly preview: Preview }) => {
-  const collapsed = useAtomValue(collapsedIn(preview.link));
+  const collapsed = useAtomValue(collapsedIn(preview.link)) ?? use(StartsCollapsed);
   const collapse = useAtomSet(collapsePreview);
   const { media, words } = preview;
   const name = nameOf(preview);

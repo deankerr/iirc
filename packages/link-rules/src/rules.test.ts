@@ -130,6 +130,9 @@ describe(planOf, () => {
     "https://i.imgur.com.example.org/AbC123.gifv",
     "https://i.imgur.com/a/AbC123",
     "https://i.imgur.com/a/AbC123.gifv",
+    // X's image host or imgur under a scheme that is not the web's.
+    "irc://imgur.com/AbC123.gifv",
+    "ftp://pbs.twimg.com/media/GabcXYZ",
     // Not an address.
     "not a link",
   ])("asks the Daemon for %s", (link) => {

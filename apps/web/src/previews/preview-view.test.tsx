@@ -3,7 +3,7 @@ import type { Preview } from "@iirc/link-rules";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fixtures } from "./fixtures.ts";
-import { PreviewView } from "./preview-view.tsx";
+import { PreviewView, StartsCollapsed } from "./preview-view.tsx";
 import {
   drawn,
   framesGoNowhere,
@@ -140,7 +140,11 @@ describe(PreviewView, () => {
 
     await pressed(button(container, "play watch"));
 
-    expect([before, seen(container).frames]).toStrictEqual([0, 1]);
+    expect([
+      before,
+      seen(container).frames,
+      container.querySelector("iframe")?.getAttribute("referrerpolicy"),
+    ]).toStrictEqual([0, 1, "no-referrer"]);
   });
 
   it("unmounts a collapsed Preview's media, keeps its words, and draws it again expanded", async () => {
@@ -163,6 +167,20 @@ describe(PreviewView, () => {
       },
       expanded: ["video"],
     });
+  });
+
+  it("starts collapsed where its Message says, with no media until expanded", async () => {
+    const container = await drawn(
+      <StartsCollapsed value>
+        <PreviewView preview={fixture("an image alone")} />
+      </StartsCollapsed>
+    );
+
+    const before = seen(container).playing;
+
+    await pressed(button(container, "preview of cat.png"));
+
+    expect([before, seen(container).playing]).toStrictEqual([[], ["img"]]);
   });
 
   it("forgets a collapse when the page is loaded again", async () => {

@@ -1,14 +1,15 @@
 /**
  * Previews, as atoms: whether a Timeline shows them, by `ui.previews` and its own choice
- * over it, made for every device; and which Previews the Owner collapsed, this view's own.
+ * over it, made for every device; whether its Previews start collapsed; and which Previews
+ * the Owner collapsed or expanded, this view's own.
  *
  * @packageDocumentation
  */
 import { PreviewsByTimeline } from "@iirc/api";
-import type { TimelineId } from "@iirc/api";
+import type { PreviewsShown, PreviewsStart, TimelineId } from "@iirc/api";
 import type { Intent } from "@iirc/frontend/commands";
 import { uiShown } from "@iirc/frontend/options";
-import { choosing, modeIn, previewsModesOf } from "@iirc/frontend/previews";
+import { chosenIn, choosing, modeIn, previewsModesOf } from "@iirc/frontend/previews";
 import { Effect, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
@@ -17,6 +18,7 @@ import { DaemonClient } from "../app/daemon-client.ts";
 import type { Outcome } from "../options/atoms.ts";
 import { optionsState } from "../options/state.ts";
 import { previewsStartShown, readShared, uiFailed } from "../options/ui.ts";
+import { timelinesState } from "../timelines/atoms.ts";
 
 /** `ui.previews` and each Timeline's own choice over it, as they show with the changes on their way, once read. */
 export const previewsModes = Atom.make((get) => previewsModesOf(uiShown(get(optionsState))));
@@ -39,11 +41,38 @@ const previewsCollapsed = Atom.make<ReadonlyMap<string, boolean>>(new Map<string
 );
 
 /**
- * Whether the Preview of a link is collapsed: as the Owner left it, or else as
- * `ui.previews.start` says.
+ * Whether a Timeline's Previews start collapsed: where `ui.previews.start` says closed, and in
+ * a Direct Message with no choice of its own, so a stranger's media loads only once opened.
+ * @param where - `ui.previews.start`, whether the Timeline is a Direct Message, and its own
+ *   choice over `ui.previews`, if any.
+ * @returns Whether they start collapsed.
  */
+export const startsCollapsed = ({
+  chosen,
+  direct,
+  start,
+}: {
+  readonly chosen: PreviewsShown | undefined;
+  readonly direct: boolean;
+  readonly start: PreviewsStart;
+}): boolean => start === "closed" || (direct && chosen === undefined);
+
+/** Whether a Timeline's Previews start collapsed, as `startsCollapsed` says. */
+export const startsCollapsedIn = Atom.family((timeline: TimelineId) =>
+  Atom.make((get) =>
+    startsCollapsed({
+      chosen: chosenIn(get(previewsModes), timeline),
+      direct: [...get(timelinesState).networks.values()].some(
+        (network) => network.timelines.get(timeline)?.kind === "Direct"
+      ),
+      start: get(previewsStartShown),
+    })
+  )
+);
+
+/** Whether the Owner collapsed the Preview of a link, or expanded it, or neither. */
 export const collapsedIn = Atom.family((link: string) =>
-  Atom.make((get) => get(previewsCollapsed).get(link) ?? get(previewsStartShown) === "closed")
+  Atom.make((get) => get(previewsCollapsed).get(link))
 );
 
 /** Collapses or expands the Preview of a link, everywhere it is shown, for this view alone. */

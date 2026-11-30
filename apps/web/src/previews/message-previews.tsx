@@ -12,8 +12,8 @@ import { previewableLinksOf } from "@iirc/protocol/links";
 import type { CSSProperties } from "react";
 
 import { mediaHeightShown } from "../options/ui.ts";
-import { previewsShownIn } from "./atoms.ts";
-import { PreviewView } from "./preview-view.tsx";
+import { previewsShownIn, startsCollapsedIn } from "./atoms.ts";
+import { PreviewView, StartsCollapsed } from "./preview-view.tsx";
 import { usePreview } from "./resolve.ts";
 
 import styles from "./message-previews.module.css";
@@ -82,13 +82,18 @@ export const LinkPreviews = ({ text }: { readonly text: string }) => {
 };
 
 /**
- * A Message's Previews, while its Timeline shows them.
+ * A Message's Previews, while its Timeline shows them, starting collapsed where it says.
  * @param props - The Message's item.
  * @returns Its Previews, or nothing.
  */
 export const MessagePreviews = ({ item }: { readonly item: TimelineItem }) => {
   const shown = useAtomValue(previewsShownIn(item.timeline));
+  const collapsed = useAtomValue(startsCollapsedIn(item.timeline));
   const text = messageText(item.content);
 
-  return shown && text !== undefined ? <LinkPreviews text={text} /> : null;
+  return shown && text !== undefined ? (
+    <StartsCollapsed value={collapsed}>
+      <LinkPreviews text={text} />
+    </StartsCollapsed>
+  ) : null;
 };
