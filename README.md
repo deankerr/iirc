@@ -11,7 +11,7 @@ iirc is an always-on IRC client you can build on. A headless Daemon stays on you
 - **The API:** configure and remove Networks, say things, hold Credentials, read what the Client knows and its machines' states, run Lookups, follow News as Server-Sent Events, read and close Timelines, and have the Daemon read a link for a page's words and image, refusing any link that leads into a private network.
 - **Uploads** to an S3-compatible bucket, stripped first of any metadata drawing them does not need if they are JPEG, PNG, GIF, WebP, HEIC, or AVIF images, or MP4 or MOV videos, and served at their links by a listener of their own.
 - **The web frontend,** served by `iirc daemon --web` on the API's own origin: Timelines in split Panes, a Composer with commands, completion, and uploading, a keymap, search, Lookups, a Channel's members, the list of Uploads, notifications, options, and themes, on a desktop or a phone.
-- **Previews** are worked out in the browser from each link, and their images, video and sound load straight from the link's host. When a Preview loads, the link's host sees your browser's address, so Previews are off until you turn them on with `ui.previews`, on every device or one, or with `/previews` in one conversation.
+- **Previews** are worked out in the browser from each link, and their images, video and sound load straight from the link's host. When a Preview loads, each site your browser asks for it, such as the link's host, the host of its image or video, or the site a rule reads it from, sees your browser's address, so Previews are off until you turn them on with `ui.previews`, for every device or as one device's own choice, or with `/previews` in one conversation.
 
 ## Quick start
 
@@ -51,7 +51,7 @@ AUTH="Authorization: Bearer $KEY"
 
 curl -X PUT "$API/networks/libera" -H "$AUTH" -H 'content-type: application/json' -d '{
   "enabled": true,
-  "ircds": [{ "host": "irc.libera.chat", "port": 6697, "tls": true }],
+  "servers": [{ "host": "irc.libera.chat", "port": 6697, "tls": true }],
   "nicks": ["my-nick"], "username": "iirc", "realname": "iirc",
   "login": { "_tag": "None" },
   "channels": [{ "name": "#my-channel" }],
