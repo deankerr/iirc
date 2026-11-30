@@ -51,6 +51,7 @@ import {
   VaultFailed,
 } from "./errors.ts";
 import { Unwell, Well } from "./health.ts";
+import { LinkRead, LinkReadQuery } from "./links.ts";
 import { OwnerInForce, OwnerOptionName } from "./options.ts";
 import {
   HeldPreviews,
@@ -522,6 +523,21 @@ export class PreviewsGroup extends HttpApiGroup.make("previews")
   .middleware(Authorization) {}
 
 /**
+ * Links: the Daemon reads one, when asked, and answers what it found there. The answer
+ * carries cache headers, so a browser asks again only once it expires. Since a read reaches an
+ * address the caller picks, a sign-in counts only from the Daemon's own origin, as for a
+ * request that changes something.
+ */
+export class LinksGroup extends HttpApiGroup.make("links")
+  .add(
+    HttpApiEndpoint.get("read", "/links/read", {
+      query: LinkReadQuery,
+      success: LinkRead,
+    })
+  )
+  .middleware(Authorization) {}
+
+/**
  * The Tail: the most recent of what the Daemon logged, held in its memory, read whole,
  * oldest first, and followed as Server-Sent Events, each line after `after` or
  * `Last-Event-ID` as it is logged, or every line held without either, then live.
@@ -592,6 +608,7 @@ export class DaemonApi extends HttpApi.make("iirc")
   .add(OptionsGroup)
   .add(UploadsGroup)
   .add(PreviewsGroup)
+  .add(LinksGroup)
   .add(CredentialsGroup)
   .add(TailGroup)
   .middleware(RequestValidation)

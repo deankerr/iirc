@@ -33,6 +33,7 @@
     "entities": "8.1.0"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "playwright": "1.65.0",
     "vitest": "catalog:"
   }

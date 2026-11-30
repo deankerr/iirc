@@ -77,6 +77,7 @@ describe("the contract", () => {
       "DELETE /api/uploads/{id}",
       "GET /api/credentials",
       "GET /api/health",
+      "GET /api/links/read",
       "GET /api/networks",
       "GET /api/networks/{network}/at/{sequence}",
       "GET /api/networks/{network}/configuration",

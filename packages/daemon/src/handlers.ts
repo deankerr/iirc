@@ -93,6 +93,7 @@ import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 import { Following } from "./away-when-closed.ts";
 import { exportDisposition, exportLine } from "./export.ts";
 import { ApiKeys } from "./keys.ts";
+import { LinkReader, keptFor } from "./links/reader.ts";
 import { closeTimeline, readTimeline } from "./marking.ts";
 import type { MarkingFailed } from "./marking.ts";
 import { membersPage, rankOrder } from "./members.ts";
@@ -326,7 +327,7 @@ const authorization = Layer.effect(
 
           return yield* Effect.provideService(handler, Caller, { key: found.value.name });
         }),
-      signIn: (handler, { credential }) =>
+      signIn: (handler, { credential, group }) =>
         Effect.gen(function* () {
           const found = yield* signIns.verify(credential);
 
@@ -336,7 +337,12 @@ const authorization = Layer.effect(
 
           const request = yield* HttpServerRequest.HttpServerRequest;
 
-          if (!safeMethods.has(request.method) && !fromOwnOrigin(request)) {
+          // A link read makes the Daemon reach an address the caller picks, so it is held to
+          // the Daemon's own origin although it is a `GET`, since a sibling origin on the same
+          // site also sends the cookie.
+          const guarded = !safeMethods.has(request.method) || group.identifier === "links";
+
+          if (guarded && !fromOwnOrigin(request)) {
             return yield* new CrossOrigin();
           }
 
@@ -1544,6 +1550,41 @@ const uploads = HttpApiBuilder.group(
   })
 );
 
+// A link, read when asked, and kept by the browser as long as the reader keeps it.
+const links = HttpApiBuilder.group(
+  DaemonApi,
+  "links",
+  Effect.fn(function* (handlers) {
+    const reader = yield* LinkReader;
+
+    return handlers.handle("read", ({ query }) =>
+      reader
+        .read(query.link)
+        .pipe(
+          Effect.tap((read) =>
+            HttpEffect.appendPreResponseHandler((_, response) =>
+              Effect.succeed(
+                HttpServerResponse.setHeader(
+                  response,
+                  "cache-control",
+                  `private, max-age=${Duration.toSeconds(keptFor(read))}`
+                )
+              )
+            )
+          )
+        )
+    );
+  })
+);
+
+/**
+ * The links group, with the key and sign-in check and request validation, needing the
+ * reader, the keys, and the sign-ins.
+ */
+export const LinksHandlers = links.pipe(
+  Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
+);
+
 // A Message's Previews, asked for by its place, and every change of one, as it happens.
 const previews = HttpApiBuilder.group(
   DaemonApi,
@@ -1662,6 +1703,7 @@ export const ApiHandlers = Layer.mergeAll(
   options,
   uploads,
   previews,
+  links,
   credentials,
   tail
 ).pipe(Layer.provideMerge(Layer.mergeAll(requestValidation, authorization)));

@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-import { BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
+import { BunDns, BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
 import { makeS3ByteStore } from "@iirc/byte-store-s3";
 import { client } from "@iirc/client";
 import { layerSqliteJournal } from "@iirc/journal-sqlite";
@@ -40,6 +40,7 @@ import { layerAwayWhenClosed } from "./away-when-closed.ts";
 import { ApiRoutes, Heartbeat, Stopping } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
 import { layerLinkListener } from "./link-listener.ts";
+import { layerLinkReader } from "./links/reader.ts";
 import { DataDirectoryFailed, holdDataDirectory } from "./lock.ts";
 import { OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
 import { layerPreviews } from "./previews/previews.ts";
@@ -267,8 +268,14 @@ const layerCore = (options: DaemonOptions) => {
     Layer.provideMerge(ports)
   );
 
+  // A link is read when a Frontend asks, its name resolved by the system's resolver.
+  const reader = layerLinkReader({ version: options.version ?? version }).pipe(
+    Layer.provide(BunDns.layer)
+  );
+
   return Layer.mergeAll(
     owned.pipe(Layer.provideMerge(runtime)),
+    reader,
     access,
     heartbeat,
     layerStopping
