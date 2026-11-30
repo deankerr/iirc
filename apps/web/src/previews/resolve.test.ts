@@ -265,6 +265,46 @@ describe(resolve, () => {
     });
   });
 
+  it("shows the X post a `t.co` link ends at, read from FxEmbed", async () => {
+    const short = "https://t.co/abc123";
+    const post = "https://x.com/jack/status/20";
+
+    const { asked, preview } = await resolved(short, (url) =>
+      url.origin === daemon
+        ? json({ ...page, link: post, title: "X" } satisfies LinkRead)
+        : Response.json({
+            tweet: {
+              author: { name: "jack", screen_name: "jack" },
+              text: "just setting up my twttr",
+            },
+          })
+    );
+
+    expect({ asked, preview }).toStrictEqual({
+      asked: [reading(short), "https://api.fxtwitter.com/status/20"],
+      preview: {
+        link: post,
+        words: { description: "just setting up my twttr", site: "X", title: "jack (@jack)" },
+      },
+    });
+  });
+
+  it.each([
+    ["not found", () => json({ code: "404", message: "NOT_FOUND" }, 404)],
+    [
+      "a page, not JSON",
+      () => new Response("<html>Sorry, that post doesn't exist</html>", { status: 200 }),
+    ],
+    ["unreachable", () => "unreachable" as const],
+  ])("shows nothing for an X post when FxEmbed's read is %s", async (_why, answer) => {
+    const { asked, preview } = await resolved("https://x.com/jack/status/20", answer);
+
+    expect({ asked, preview }).toStrictEqual({
+      asked: ["https://api.fxtwitter.com/status/20"],
+      preview: undefined,
+    });
+  });
+
   it("shows a shortened link to a media file as the media, with no second read", async () => {
     const short = "https://short.example/c";
     const cat = "https://example.org/cat.png";

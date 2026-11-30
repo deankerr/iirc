@@ -284,6 +284,119 @@ const youtube: Rule = {
   reads: [youtubeOEmbed],
 };
 
+/**
+ * The host FxEmbed answers a post's JSON from, which answers a page on another origin.
+ *
+ * X answers nothing about a post to anyone not signed in, and its own API needs a paid key,
+ * so a post is read from FxEmbed, a third party that reads X for embeds. This rule is the
+ * only one that depends on it: to swap it or drop it, change this rule alone.
+ */
+const fxembed = "api.fxtwitter.com";
+
+/** X under both its names, and the FxEmbed and vxTwitter hosts a User pastes in their place. */
+const xHosts: ReadonlySet<string> = new Set([
+  "x.com",
+  "twitter.com",
+  "fixupx.com",
+  "fxtwitter.com",
+  "vxtwitter.com",
+  "fixvx.com",
+]);
+
+/**
+ * A post's own address: `/<user>/status/<id>`, or `/i/status/<id>` with no user, perhaps
+ * opened at one of its photos or videos.
+ */
+const xPost = /^\/(?:i\/web|i|\w{1,15})\/status\/(?<id>\d{1,20})(?:\/(?:photo|video)\/\d)?\/?$/u;
+
+/** One piece of a post's media, as FxEmbed answers it. */
+const FxEmbedMedia = Schema.Struct({
+  thumbnail_url: Schema.optionalKey(Schema.String),
+  type: Schema.String,
+  url: Schema.String,
+});
+
+/** What FxEmbed answers of a post that a Preview shows. */
+const FxEmbedPost = Schema.Struct({
+  tweet: Schema.Struct({
+    author: Schema.Struct({ name: Schema.String, screen_name: Schema.String }),
+    media: Schema.optionalKey(
+      Schema.NullOr(Schema.Struct({ all: Schema.optionalKey(Schema.Array(FxEmbedMedia)) }))
+    ),
+    text: Schema.String,
+  }),
+});
+
+/**
+ * A post's first photo or video. FxEmbed names a GIF on X as one too, since X serves it as a
+ * video that loops.
+ * @param media - The post's media, in order.
+ * @returns The first that is shown, or nothing.
+ */
+const xMediaOf = (media: readonly (typeof FxEmbedMedia.Type)[]): Media | undefined => {
+  for (const piece of media) {
+    if (piece.type === "photo") {
+      return { _tag: "Image", animated: false, src: piece.url };
+    }
+
+    if (piece.type === "video" || piece.type === "gif") {
+      return piece.thumbnail_url === undefined
+        ? { _tag: "Video", src: piece.url }
+        : { _tag: "Video", poster: piece.thumbnail_url, src: piece.url };
+    }
+  }
+
+  return undefined;
+};
+
+/**
+ * The Preview of a post, from what FxEmbed answered: its author over its text, and its first
+ * photo or video.
+ * @param link - The link.
+ * @param answer - What FxEmbed answered.
+ * @returns The Preview.
+ */
+const xPreview = (link: URL, answer: typeof FxEmbedPost.Type): Preview => {
+  const { author, media, text } = answer.tweet;
+
+  const words: Types.Mutable<Words> = {
+    site: "X",
+    title: `${author.name} (@${author.screen_name})`,
+  };
+
+  if (text !== "") {
+    words.description = text;
+  }
+
+  const shown = xMediaOf(media?.all ?? []);
+
+  return shown === undefined
+    ? { link: link.href, words }
+    : { link: link.href, media: shown, words };
+};
+
+/**
+ * An X post, on X under either name or through a fixer host: one read of FxEmbed's JSON for
+ * its author, its text, and its first photo or video.
+ */
+const x: Rule = {
+  name: "X",
+  plan: (link) => {
+    const id = xPost.exec(link.pathname)?.groups?.id;
+
+    return web.has(link.protocol) &&
+      xHosts.has(link.hostname.replace(/^(?:www|mobile)\./u, "")) &&
+      id !== undefined
+      ? {
+          _tag: "Read",
+          address: `https://${fxembed}/status/${id}`,
+          answer: decodedAs(FxEmbedPost, (answer) => xPreview(link, answer)),
+        }
+      : undefined;
+  },
+  reads: [fxembed],
+};
+
 /** A post's own address on a Tumblr blog: `<blog>.tumblr.com/post/<id>`, perhaps with a slug. */
 const tumblrPost = /^\/post\/(?<id>\d+)(?:\/[^/]*)?\/?$/u;
 
@@ -308,7 +421,7 @@ const tumblr: Rule = {
 };
 
 /** The rules, in the order they are tried. A site's own rule comes before any host's. */
-const rules: readonly Rule[] = [twimgMedia, imgurGifv, youtube, tumblr, mediaExtension];
+const rules: readonly Rule[] = [twimgMedia, imgurGifv, youtube, x, tumblr, mediaExtension];
 
 /** The hosts the rules read JSON from, which the page must be allowed to connect to. */
 export const hostsRead: readonly string[] = [...new Set(rules.flatMap((rule) => rule.reads ?? []))];

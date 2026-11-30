@@ -2,6 +2,9 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { Media } from "./preview.ts";
+import fxembedImage from "./recorded/fxembed-image.json" with { type: "json" };
+import fxembedText from "./recorded/fxembed-text.json" with { type: "json" };
+import fxembedVideo from "./recorded/fxembed-video.json" with { type: "json" };
 import { hostsFramed, hostsRead, planOf } from "./rules.ts";
 
 const shown = (link: string, media: Media) => ({ _tag: "Show", preview: { link, media } });
@@ -205,13 +208,19 @@ const oembed = `https://www.youtube.com/oembed?format=json&url=${encodeURICompon
   "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 )}`;
 
+/** FxEmbed's answer for a post it could not find. */
+const notFound = { code: 404, message: "NOT_FOUND", tweet: null };
+
+/** A site's answer to a read: one recorded, or a part of one. */
+type Answered = Partial<typeof recorded> | (typeof fxembed)[keyof typeof fxembed] | typeof notFound;
+
 /**
  * A plan that reads, as what it reads and the Preview it makes of an answer.
  * @param link - The link.
  * @param answer - The site's answer.
  * @returns What it reads and makes, or the plan itself when it does not read.
  */
-const read = (link: string, answer: Partial<typeof recorded>) => {
+const read = (link: string, answer: Answered) => {
   const plan = planOf(link);
 
   return plan._tag === "Read"
@@ -295,5 +304,124 @@ describe("YouTube", () => {
           }
         : made
     ).toStrictEqual({ framed: true, read: true });
+  });
+});
+
+/** What FxEmbed answered for three posts, as it came: text alone, with a photo, and with a video. */
+const fxembed = {
+  image: fxembedImage,
+  text: fxembedText,
+  video: fxembedVideo,
+};
+
+const jack = {
+  link: "https://x.com/jack/status/20",
+  words: { description: "just setting up my twttr", site: "X", title: "jack (@jack)" },
+};
+
+describe("X", () => {
+  it.each([
+    "https://x.com/jack/status/20",
+    "https://twitter.com/jack/status/20",
+    "https://fixupx.com/jack/status/20",
+    "https://fxtwitter.com/jack/status/20",
+    "https://vxtwitter.com/jack/status/20",
+    "https://fixvx.com/jack/status/20",
+    "https://www.x.com/jack/status/20",
+    "https://mobile.twitter.com/jack/status/20",
+    "http://twitter.com/jack/status/20?s=20&t=abc",
+    "https://x.com/i/status/20",
+    "https://x.com/i/web/status/20",
+    "https://x.com/jack/status/20/",
+    "https://x.com/jack/status/20/photo/1",
+    "https://x.com/jack/status/20/video/1",
+  ])("reads the post %s from FxEmbed", (link) => {
+    expect(read(link, fxembed.text)).toStrictEqual({
+      address: "https://api.fxtwitter.com/status/20",
+      preview: { ...jack, link },
+    });
+  });
+
+  it.each([
+    // A profile, and an address of X's that is no post's.
+    "https://x.com/jack",
+    "https://twitter.com/jack/",
+    "https://x.com/jack/likes",
+    "https://x.com/home",
+    "https://x.com/search?q=status",
+    "https://x.com/jack/status/",
+    "https://x.com/jack/status/notanumber",
+    "https://x.com/jack/status/20/likes",
+    "https://x.com/i/lists/20",
+    // Look-alikes of X's hosts, and a scheme that is not the web's.
+    "https://x.com.example.org/jack/status/20",
+    "https://notx.com/jack/status/20",
+    "https://fixupx.com.example.org/jack/status/20",
+    "ftp://x.com/jack/status/20",
+  ])("asks the Daemon for %s as it is, as no post", (link) => {
+    expect(planOf(link)).toStrictEqual(asked(link));
+  });
+
+  it("shows a post of text alone as its author over its text", () => {
+    expect(read(jack.link, fxembed.text)).toStrictEqual({
+      address: "https://api.fxtwitter.com/status/20",
+      preview: jack,
+    });
+  });
+
+  it("shows a post's photo under its author and text", () => {
+    const link = "https://twitter.com/TheEllenShow/status/440322224407314432";
+
+    expect(read(link, fxembed.image)).toStrictEqual({
+      address: "https://api.fxtwitter.com/status/440322224407314432",
+      preview: {
+        link,
+        media: {
+          _tag: "Image",
+          animated: false,
+          src: "https://pbs.twimg.com/media/BhxWutnCEAAtEQ6.jpg?name=orig",
+        },
+        words: {
+          description: "If only Bradley's arm was longer. Best photo ever. #oscars",
+          site: "X",
+          title: "The Ellen Show (@TheEllenShow)",
+        },
+      },
+    });
+  });
+
+  it("shows a post's video, with its still, under its author and text", () => {
+    const link = "https://fixupx.com/SpaceX/status/1732824684683784516";
+
+    expect(read(link, fxembed.video)).toStrictEqual({
+      address: "https://api.fxtwitter.com/status/1732824684683784516",
+      preview: {
+        link,
+        media: {
+          _tag: "Video",
+          poster:
+            "https://pbs.twimg.com/ext_tw_video_thumb/1732820284301058052/pu/img/A-6jgWgxmMJ43_YO.jpg",
+          src: "https://video.twimg.com/ext_tw_video/1732820284301058052/pu/vid/avc1/1920x1080/K2NITCly19drRgED.mp4?tag=14",
+        },
+        words: {
+          description:
+            "At dawn from the gateway to Mars, the launch of Starship’s second flight test",
+          site: "X",
+          title: "SpaceX (@SpaceX)",
+        },
+      },
+    });
+  });
+
+  it("refuses FxEmbed's answer for a post it could not find", () => {
+    expect(() => read(jack.link, notFound)).toThrow(/tweet/u);
+  });
+
+  it("reads only from a host the rules give for the page's policy", () => {
+    const plan = planOf(jack.link);
+
+    expect(
+      plan._tag === "Read" ? { read: hostsRead.includes(new URL(plan.address).hostname) } : plan
+    ).toStrictEqual({ read: true });
   });
 });
