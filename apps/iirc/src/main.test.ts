@@ -344,7 +344,7 @@ describe("iirc", () => {
         authorized: [200, "[]"],
         deep: { body: indexHtml, cache: "no-cache", status: 200, type: "text/html; charset=utf-8" },
         headers: {
-          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.youtube.com; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.youtube.com https://api.fxtwitter.com; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
           nosniff: "nosniff",
           referrer: "no-referrer",
         },
