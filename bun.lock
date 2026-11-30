@@ -29,6 +29,7 @@
         "@effect/platform-bun": "catalog:",
         "@iirc/api": "workspace:*",
         "@iirc/daemon": "workspace:*",
+        "@iirc/link-rules": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {

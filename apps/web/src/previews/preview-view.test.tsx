@@ -132,7 +132,7 @@ describe(PreviewView, () => {
     expect(seen(container).playing).toStrictEqual(["img"]);
   });
 
-  it("frames a player only once its play button is pressed", async () => {
+  it("frames a player only once its play button is pressed, sending the page's origin alone", async () => {
     framesGoNowhere();
 
     const container = await drawn(<PreviewView preview={fixture("a player alone")} />);
@@ -144,7 +144,7 @@ describe(PreviewView, () => {
       before,
       seen(container).frames,
       container.querySelector("iframe")?.getAttribute("referrerpolicy"),
-    ]).toStrictEqual([0, 1, "no-referrer"]);
+    ]).toStrictEqual([0, 1, "strict-origin-when-cross-origin"]);
   });
 
   it("unmounts a collapsed Preview's media, keeps its words, and draws it again expanded", async () => {

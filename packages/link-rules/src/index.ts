@@ -7,6 +7,6 @@
  */
 export type { Image, Media, Player, Preview, Sound, Video, Words } from "./preview.ts";
 
-export { planOf } from "./rules.ts";
+export { hostsFramed, hostsRead, planOf } from "./rules.ts";
 
 export type { Plan } from "./rules.ts";

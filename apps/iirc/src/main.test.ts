@@ -160,37 +160,6 @@ const startDaemon = async (directory: string, ...args: readonly string[]) =>
   await startDaemonOn("127.0.0.1", directory, ...args);
 
 /**
- * The page's whole policy, with its `frame-src` as given.
- * @param frameSrc - What `frame-src` allows.
- * @returns The `Content-Security-Policy`.
- */
-const policy = (frameSrc: string) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src ${frameSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
-
-const defaults = [
-  "https://www.youtube-nocookie.com",
-  "https://player.vimeo.com",
-  "https://w.soundcloud.com",
-  "https://bandcamp.com",
-  "https://open.spotify.com",
-  "https://player.twitch.tv",
-].join(" ");
-
-/**
- * Sets `ui.previews.players` through the API, as a Frontend would.
- * @param base - The Daemon's base URL.
- * @param key - A key.
- * @param value - The hosts.
- * @returns The response.
- */
-const setPlayers = async (base: string, key: string, value: readonly string[]) =>
-  await fetch(`${base}/api/ui/previews.players`, {
-    body: JSON.stringify({ value }),
-    headers: { authorization: `Bearer ${key.trim()}`, "content-type": "application/json" },
-    method: "PUT",
-  });
-
-/**
  * Listens on loopback until stopped, answering each connection as told, or never.
  * @param answer - What to do with a connection, if anything.
  * @returns The listener.
@@ -375,7 +344,7 @@ describe("iirc", () => {
         authorized: [200, "[]"],
         deep: { body: indexHtml, cache: "no-cache", status: 200, type: "text/html; charset=utf-8" },
         headers: {
-          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://open.spotify.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.youtube.com; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
           nosniff: "nosniff",
           referrer: "no-referrer",
         },
@@ -431,47 +400,6 @@ describe("iirc", () => {
         httpsImage: loads("img-src", "https://cdn.example.org/cat.png"),
         httpsVideo: loads("media-src", "https://cdn.example.org/clip.mp4"),
       }).toStrictEqual({ httpImage: false, httpVideo: false, httpsImage: true, httpsVideo: true });
-    });
-
-    describe("frame-src", () => {
-      it("follows the Owner's list on the next load, with no restart, and none when it is empty", async () => {
-        const directory = dataDir();
-        const { stdout: key } = await iirc("key", "create", "phone", "--data-dir", directory);
-        const { base, child } = await startDaemon(directory, `--web=${webDir()}`);
-
-        const csp = async (target = "/") => {
-          const response = await fetch(`${base}${target}`, navigate);
-
-          return response.headers.get("content-security-policy");
-        };
-
-        const before = await csp();
-        const custom = await setPlayers(base, key, ["media.example.org", "a.b.example.net"]);
-        const afterCustom = await csp();
-        const afterCustomAsset = await csp("/assets/app-Ab12Cd34.js");
-        const empty = await setPlayers(base, key, []);
-        const afterEmpty = await csp();
-        const afterEmptyDeep = await csp("/some/where");
-
-        child.kill("SIGTERM");
-        await child.exited;
-
-        expect({
-          afterCustom,
-          afterCustomAsset,
-          afterEmpty,
-          afterEmptyDeep,
-          before,
-          statuses: [custom.status, empty.status],
-        }).toStrictEqual({
-          afterCustom: policy("https://media.example.org https://a.b.example.net"),
-          afterCustomAsset: policy("https://media.example.org https://a.b.example.net"),
-          afterEmpty: policy("'none'"),
-          afterEmptyDeep: policy("'none'"),
-          before: policy(defaults),
-          statuses: [200, 200],
-        });
-      });
     });
 
     it("refuses to start without a directory holding index.html, in one line", async () => {
