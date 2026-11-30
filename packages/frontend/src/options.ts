@@ -16,7 +16,7 @@
  * them, and a device may override any but those annotated shared only for itself, which
  * it never sends.
  *
- * The options under `storage`, `uploads`, and `previews` are the Owner's too, each named in full, such as
+ * The options under `away`, `storage`, and `uploads` are the Owner's too, each named in full, such as
  * `storage.s3.bucket`, and come from the contract's `OwnerOptions` the same way. They are not
  * a device's, so no device overrides them.
  *
@@ -225,7 +225,7 @@ export interface UiOption {
 }
 
 /**
- * One option under `storage`, `uploads`, or `previews`, as the options view lists it: the Owner's, so the
+ * One option under `away`, `storage`, or `uploads`, as the options view lists it: the Owner's, so the
  * same on every device, and never overridden by one.
  */
 export interface OwnerOption {
@@ -584,7 +584,7 @@ export const fields: readonly Field[] = fieldsOf(NetworkConfiguration.ast, kindO
 /** Every option under `ui`, derived once from the contract's Schema. */
 export const uiFields: readonly Field[] = fieldsOf(UiOptions.ast, kindOf);
 
-/** Every option under `storage`, `uploads`, and `previews`, keyed by its full name, derived once from the contract's Schema. */
+/** Every option under `away`, `storage`, and `uploads`, keyed by its full name, derived once from the contract's Schema. */
 export const ownerFields: readonly Field[] = fieldsOf(OwnerOptions.ast, kindOf);
 
 // JSON.
@@ -1210,7 +1210,7 @@ export const menuOf = (kind: Kind, value: Value): Menu | undefined => {
 
 /** What a name that names no option is told, of how options are named. */
 const optionsAreNamed =
-  "Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, uploads.<option>, or previews.<option>.";
+  "Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, or uploads.<option>.";
 
 const networkIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
 
@@ -1508,15 +1508,15 @@ export const uiOptionsOf = (
   });
 };
 
-// The options under `storage`, `uploads`, and `previews`.
+// The options under `away`, `storage`, and `uploads`.
 
-/** The first segment of each option's name under `storage`, `uploads`, and `previews`. */
+/** The first segment of each option's name under `away`, `storage`, and `uploads`. */
 const ownerRoots: ReadonlySet<string> = new Set(
   ownerOptionNames.map((name) => name.slice(0, name.indexOf(".")))
 );
 
 /**
- * Whether a name is under `storage`, `uploads`, or `previews`, so `resolveOwner` reads it rather than
+ * Whether a name is under `away`, `storage`, or `uploads`, so `resolveOwner` reads it rather than
  * `resolve`.
  * @param name - The name.
  * @returns Whether it is.
@@ -1524,7 +1524,7 @@ const ownerRoots: ReadonlySet<string> = new Set(
 export const isOwnerName = (name: string): boolean =>
   name.includes(".") && ownerRoots.has(name.slice(0, name.indexOf(".")));
 
-/** What a name under `storage`, `uploads`, or `previews` resolves to: the option, and its field. */
+/** What a name under `away`, `storage`, or `uploads` resolves to: the option, and its field. */
 export interface ResolvedOwner {
   readonly option: OwnerOptionName;
   readonly field: Field;
@@ -1533,7 +1533,7 @@ export interface ResolvedOwner {
 const decodeOwnerName = Schema.decodeUnknownOption(OwnerOptionName);
 
 /**
- * The option a name under `storage`, `uploads`, or `previews` names, read from the Schema alone: the
+ * The option a name under `away`, `storage`, or `uploads` names, read from the Schema alone: the
  * option's full name, such as `storage.s3.bucket`.
  * @param name - The name.
  * @returns The option and its field, or why it names none.
@@ -1548,7 +1548,7 @@ export const resolveOwner = (name: string): Parsed<ResolvedOwner> => {
 };
 
 /**
- * An option's value under `storage`, `uploads`, or `previews`, from its text syntax, parsed by its
+ * An option's value under `away`, `storage`, or `uploads`, from its text syntax, parsed by its
  * Schema, as the JSON the Daemon takes. A Credential option's value is never text.
  * @param option - The option.
  * @param text - The text.
@@ -1563,7 +1563,7 @@ export const parseOwnerText = (option: OwnerOptionName, text: string): Parsed<Js
   );
 
 /**
- * An option's value under `storage`, `uploads`, or `previews` as JSON, as the Daemon takes it.
+ * An option's value under `away`, `storage`, or `uploads` as JSON, as the Daemon takes it.
  * @param option - The option.
  * @param value - Its value.
  * @returns The JSON.
@@ -1572,7 +1572,7 @@ const ownerValueJson = (option: OwnerOptionName, value: OwnerOptions[OwnerOption
   Schema.encodeUnknownSync(Schema.toCodecJson(OwnerOptions.fields[option]))(value);
 
 /**
- * What the Credential option under `storage`, `uploads`, or `previews` that names none starts naming:
+ * What the Credential option under `away`, `storage`, or `uploads` that names none starts naming:
  * `Owner.` and the option's name, such as `Owner.storage.s3.accessKeyId`. No Network's
  * Credential is ever named so, as a Network's id, which each of theirs starts with, starts
  * with a lowercase letter or a digit.
@@ -1582,7 +1582,7 @@ const ownerValueJson = (option: OwnerOptionName, value: OwnerOptions[OwnerOption
 export const derivedOwnerCredential = (option: OwnerOptionName): string => `Owner.${option}`;
 
 /**
- * The Credential a Credential option under `storage`, `uploads`, or `previews` names, or the one it
+ * The Credential a Credential option under `away`, `storage`, or `uploads` names, or the one it
  * would name.
  * @param owner - The options in force.
  * @param option - The option.
@@ -1592,7 +1592,7 @@ export const ownerCredentialFor = (owner: OwnerOptions, option: OwnerOptionName)
   textOf(owner[option]) ?? derivedOwnerCredential(option);
 
 /**
- * Every option under `storage`, `uploads`, and `previews`, in the Schema's order, each with its value in
+ * Every option under `away`, `storage`, and `uploads`, in the Schema's order, each with its value in
  * force, or as being read before they are, never what it starts as, which would read as the
  * answer. A Credential option shows the Credential it names, and whether the Vault holds it,
  * never a value.
@@ -2660,7 +2660,7 @@ export interface Options {
   readonly networks: ReadonlyMap<NetworkId, Reading> | undefined;
   /** The options under `ui` every device shares, as last read or followed, once they are. */
   readonly ui: UiInForce | undefined;
-  /** The options under `storage`, `uploads`, and `previews`, as last read or followed, once they are. */
+  /** The options under `away`, `storage`, and `uploads`, as last read or followed, once they are. */
   readonly owner: OwnerInForce | undefined;
   /** The names of the Credentials the Vault holds, as far as is known. */
   readonly held: HeldNames;
@@ -2683,8 +2683,8 @@ export interface Options {
 }
 
 /**
- * A change the Owner asked for: one option under `ui`, or under `storage`, `uploads`, or
- * `previews`, set to a value as JSON, or none to unset it, or an edit of a Network's Configuration.
+ * A change the Owner asked for: one option under `ui`, or under `away`, `storage`, or
+ * `uploads`, set to a value as JSON, or none to unset it, or an edit of a Network's Configuration.
  */
 export type Wanted =
   | { readonly _tag: "Ui"; readonly option: UiOptionName; readonly value: Json | undefined }
@@ -2696,7 +2696,7 @@ export type OnItsWay = Wanted & { readonly id: number };
 
 /**
  * A Credential option whose value is asked for: a Network's, by its Network and path, or
- * one under `storage`, `uploads`, or `previews`, by its name.
+ * one under `away`, `storage`, or `uploads`, by its name.
  */
 export type Asked =
   | { readonly network: NetworkId; readonly path: Path }
@@ -2716,7 +2716,7 @@ export type Prompt = Asked & {
  * - `UiRead`: the options under `ui` were read, or followed.
  * - `UiForgotten`: the page signed out, so the shared `ui` options it held may no longer
  *   be the ones in force, and are read again once it signs in. Changes of them on their way are let go.
- * - `OwnerRead`, `OwnerForgotten`: the same, for the options under `storage`, `uploads`, and `previews`.
+ * - `OwnerRead`, `OwnerForgotten`: the same, for the options under `away`, `storage`, and `uploads`.
  * - `Asked`: the Owner asked for a change, which is on its way, and shows at once.
  * - `Answered`: the Daemon answered a change asked for, however it came out, so it is no longer
  *   on its way and what is in force shows.
@@ -2954,7 +2954,7 @@ export const uiShown = (state: Options): UiInForce | undefined => {
 };
 
 /**
- * The options under `storage`, `uploads`, and `previews` as they show, as `uiShown` shows
+ * The options under `away`, `storage`, and `uploads` as they show, as `uiShown` shows
  * those under `ui`, where unsetting one is its default, or none when it has none.
  * @param state - The view.
  * @returns The options as shown, with the sequence of those in force, or none while not known.
@@ -3024,7 +3024,7 @@ export interface OptionGroup {
 }
 
 /**
- * The heading an option under `storage`, `uploads`, or `previews` is under: the first part of its name.
+ * The heading an option under `away`, `storage`, or `uploads` is under: the first part of its name.
  * @param option - The option.
  * @returns The heading.
  */

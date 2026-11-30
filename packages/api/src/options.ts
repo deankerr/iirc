@@ -1,7 +1,7 @@
 /**
- * The Owner's options beyond `ui`, under the roots `away`, `storage`, `uploads`, and
- * `previews`: when Self is marked away by itself, where Uploads' bytes are kept, how Uploads
- * are served, and how many bytes Previews' images may take (ADR 0013, ADR 0016). They are
+ * The Owner's options beyond `ui`, under the roots `away`, `storage`, and `uploads`: when
+ * Self is marked away by itself, where Uploads' bytes are kept, and how Uploads are served
+ * (ADR 0013, ADR 0016). They are
  * the Owner's rather than a device's, so no device overrides them. Each field is named in full, such as
  * `storage.s3.bucket`, and says what it is and what it starts as in its annotations, which a
  * Frontend reads to offer every field as an option. A field with no `default` is unset until
@@ -218,9 +218,6 @@ export const defaultAwayMessage = "Away";
 /** 100 MiB, in bytes: what `uploads.maxSize` starts as. */
 export const defaultMaxSize = 100_000_000;
 
-/** 1 GiB, in bytes: what `previews.maxTotal` starts as. */
-export const defaultPreviewsMaxTotal = 1_000_000_000;
-
 /**
  * The options beyond `ui`, each named in full, with its
  * description, and with what it starts as where it starts as anything. One with no `default` is optional,
@@ -239,11 +236,6 @@ export const OwnerOptions = Schema.Struct({
       description: `The away message used when away.after marks you away. When not set, it is ${defaultAwayMessage}.`,
     })
   ),
-  "previews.maxTotal": ByteCount.annotate({
-    default: defaultPreviewsMaxTotal,
-    description:
-      "The maximum size of preview images that storage may hold. Past it, the images shown least recently are deleted first. The default is 1 GB.",
-  }),
   "storage.s3.accessKeyId": Schema.optionalKey(
     CredentialName.annotate({
       description: "The secret that holds the bucket's access key ID.",
@@ -251,7 +243,7 @@ export const OwnerOptions = Schema.Struct({
   ),
   "storage.s3.bucket": Schema.optionalKey(
     BucketName.annotate({
-      description: "The S3 bucket that stores uploads and preview images. It must already exist.",
+      description: "The S3 bucket that stores uploads. It must already exist.",
     })
   ),
   "storage.s3.endpoint": Schema.optionalKey(

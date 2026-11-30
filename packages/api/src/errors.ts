@@ -7,8 +7,7 @@ import { TimelineId } from "@iirc/timelines";
 import { Schema } from "effect";
 
 import { ByteCount, OwnerOptionName, OwnerSequence } from "./options.ts";
-import { PreviewFailure, PreviewId } from "./previews.ts";
-import { CallerIntent, Cursor, NetworkId, Sequence } from "./schemas.ts";
+import { CallerIntent, NetworkId, Sequence } from "./schemas.ts";
 import { UiSequence } from "./ui.ts";
 import { UploadId } from "./uploads.ts";
 
@@ -145,69 +144,6 @@ export class OptionsChanged extends Schema.TaggedError<
   OptionsChanged,
   { readonly brand: unique symbol }
 >()("OptionsChanged", { sequence: OwnerSequence }, { httpApiStatus: 409 }) {}
-
-/**
- * No Message stands at this position in the Timeline: nothing does, or what does is not a
- * Message, such as an Activity: a 404.
- */
-export class UnknownMessage extends Schema.TaggedError<
-  UnknownMessage,
-  { readonly brand: unique symbol }
->()("UnknownMessage", { position: Cursor, timeline: TimelineId }, { httpApiStatus: 404 }) {}
-
-/**
- * Previews are off for the Timeline, as `ui.previews` says, so nothing was fetched. Asking
- * again once they are on succeeds: a 409.
- */
-export class PreviewsOff extends Schema.TaggedError<
-  PreviewsOff,
-  { readonly brand: unique symbol }
->()("PreviewsOff", { timeline: TimelineId }, { httpApiStatus: 409 }) {}
-
-/**
- * The link pressed is not waiting for a press: the Message has no link at that index, or
- * the link is already kept as a Preview, being fetched, or in a Timeline that does not wait,
- * so nothing was fetched: a 409. A failure kept in a Timeline that waits is waiting, and a
- * press fetches it again.
- */
-export class NotWaiting extends Schema.TaggedError<NotWaiting, { readonly brand: unique symbol }>()(
-  "NotWaiting",
-  { link: Schema.Int, position: Cursor, timeline: TimelineId },
-  { httpApiStatus: 409 }
-) {}
-
-/**
- * Previews are `text` for the Timeline, so no video or sound is streamed. Asking again
- * once they are `on` succeeds: a 409.
- */
-export class PreviewsText extends Schema.TaggedError<
-  PreviewsText,
-  { readonly brand: unique symbol }
->()("PreviewsText", { timeline: TimelineId }, { httpApiStatus: 409 }) {}
-
-/**
- * No link of the Message has a ready Preview of a video or a sound with this id, so nothing
- * is streamed: a 404.
- */
-export class UnknownStream extends Schema.TaggedError<
-  UnknownStream,
-  { readonly brand: unique symbol }
->()("UnknownStream", { id: PreviewId }, { httpApiStatus: 404 }) {}
-
-/**
- * The stream's address gave nothing to stream: it was refused, unreachable, too slow, too large,
- * or answered with something other than video or sound: a 502.
- */
-export class StreamFailed extends Schema.TaggedError<
-  StreamFailed,
-  { readonly brand: unique symbol }
->()("StreamFailed", { id: PreviewId, reason: PreviewFailure }, { httpApiStatus: 502 }) {}
-
-/** No Preview holds an image with this hash, so none is served: a 404. */
-export class UnknownImage extends Schema.TaggedError<
-  UnknownImage,
-  { readonly brand: unique symbol }
->()("UnknownImage", { hash: Schema.String }, { httpApiStatus: 404 }) {}
 
 /** No Upload has this id: a 404. */
 export class UnknownUpload extends Schema.TaggedError<

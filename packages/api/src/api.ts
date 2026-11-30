@@ -27,9 +27,6 @@ import {
   NetworkStopped,
   NotAChannel,
   NotInChannel,
-  PreviewsText,
-  NotWaiting,
-  PreviewsOff,
   SignInsFailed,
   TimelinesFailed,
   TimelinesKept,
@@ -37,11 +34,7 @@ import {
   UiChanged,
   Unauthorized,
   UnknownNetwork,
-  UnknownMessage,
   UnknownTimeline,
-  StreamFailed,
-  UnknownImage,
-  UnknownStream,
   UnknownUpload,
   UploadTooLarge,
   UploadUnreadable,
@@ -53,18 +46,6 @@ import {
 import { Unwell, Well } from "./health.ts";
 import { LinkRead, LinkReadQuery } from "./links.ts";
 import { OwnerInForce, OwnerOptionName } from "./options.ts";
-import {
-  HeldPreviews,
-  HeldRequest,
-  ImageHash,
-  MessagePreviews,
-  PressRequest,
-  PreviewItem,
-  PreviewsEvent,
-  PreviewId,
-  PreviewsRequest,
-  StreamQuery,
-} from "./previews.ts";
 import {
   Acted,
   ActRequest,
@@ -469,60 +450,6 @@ export class UploadsGroup extends HttpApiGroup.make("uploads")
   .middleware(Authorization) {}
 
 /**
- * Previews: a Message's, asked for by its place in its Timeline, which starts fetching any
- * of its links not yet fetched, and each change of a Preview's state, as Server-Sent
- * Events, live. It is beside News, not in it, since a Preview is never journaled. A held read
- * answers what the Daemon already holds of many Messages' Previews, and starts no fetch. A press
- * fetches one link of a Direct Message that waits for it. Asking and pressing are each a
- * `POST`, so one carried by a cookie must come from the Daemon's own origin, and another
- * site cannot make the Daemon fetch.
- */
-export class PreviewsGroup extends HttpApiGroup.make("previews")
-  .add(
-    HttpApiEndpoint.post("ask", "/timelines/:timeline/previews", {
-      error: [UnknownTimeline, UnknownMessage, PreviewsOff, TimelinesFailed],
-      params: { timeline: TimelineId },
-      payload: PreviewsRequest,
-      success: MessagePreviews,
-    }),
-    HttpApiEndpoint.post("held", "/timelines/:timeline/previews/held", {
-      error: [UnknownTimeline, PreviewsOff, TimelinesFailed],
-      params: { timeline: TimelineId },
-      payload: HeldRequest,
-      success: HeldPreviews,
-    }),
-    HttpApiEndpoint.post("press", "/timelines/:timeline/previews/press", {
-      error: [UnknownTimeline, UnknownMessage, PreviewsOff, NotWaiting, TimelinesFailed],
-      params: { timeline: TimelineId },
-      payload: PressRequest,
-      success: PreviewItem,
-    }),
-    HttpApiEndpoint.get("changes", "/previews/changes", {
-      success: HttpApiSchema.StreamSse({ events: PreviewsEvent }),
-    }),
-    HttpApiEndpoint.get("images", "/previews/images/:hash", {
-      error: [UnknownImage, StoreUnavailable],
-      params: { hash: ImageHash },
-      success: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
-    }),
-    HttpApiEndpoint.get("stream", "/previews/:id/stream", {
-      error: [
-        UnknownTimeline,
-        UnknownMessage,
-        PreviewsOff,
-        PreviewsText,
-        UnknownStream,
-        StreamFailed,
-        TimelinesFailed,
-      ],
-      params: { id: PreviewId },
-      query: StreamQuery,
-      success: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
-    })
-  )
-  .middleware(Authorization) {}
-
-/**
  * Links: the Daemon reads one, when asked, and answers what it found there. The answer
  * carries cache headers, so a browser asks again only once it expires. Since a read reaches an
  * address the caller picks, a sign-in counts only from the Daemon's own origin, as for a
@@ -607,7 +534,6 @@ export class DaemonApi extends HttpApi.make("iirc")
   .add(UiGroup)
   .add(OptionsGroup)
   .add(UploadsGroup)
-  .add(PreviewsGroup)
   .add(LinksGroup)
   .add(CredentialsGroup)
   .add(TailGroup)

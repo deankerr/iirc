@@ -9,7 +9,6 @@ import { PreviewsByTimeline } from "@iirc/api";
 import type { PreviewsShown, TimelineId } from "@iirc/api";
 import type { Intent } from "@iirc/frontend/commands";
 import { uiShown } from "@iirc/frontend/options";
-import { choosing } from "@iirc/frontend/previews";
 import { Effect, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
@@ -18,6 +17,24 @@ import { DaemonClient } from "../app/daemon-client.ts";
 import type { Outcome } from "../options/atoms.ts";
 import { optionsState } from "../options/state.ts";
 import { readShared, uiFailed, uiInEffect } from "../options/ui.ts";
+
+/**
+ * Each Timeline's own choice with one Timeline's made, or with none, removed, so it
+ * follows `ui.previews`.
+ * @param timelines - Each Timeline's own choice, as read.
+ * @param timeline - The Timeline.
+ * @param mode - Its choice, or none.
+ * @returns Each Timeline's own choice now.
+ */
+export const choosing = (
+  timelines: PreviewsByTimeline,
+  timeline: TimelineId,
+  mode: PreviewsShown | undefined
+): PreviewsByTimeline => {
+  const { [timeline]: _, ...others } = timelines;
+
+  return mode === undefined ? others : { ...others, [timeline]: mode };
+};
 
 /**
  * Each Timeline's own choice over `ui.previews`, as it shows with the changes on their way,

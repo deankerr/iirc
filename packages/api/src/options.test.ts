@@ -23,14 +23,13 @@ const readsUrl = (text: string): string | undefined => {
 
 const takesListen = Schema.is(ListenAddress);
 
-describe("the options under store, uploads, and previews", () => {
-  it("are named in full, and only uploads.maxSize and previews.maxTotal start as anything, at 100 MiB and 1 GiB", () => {
+describe("the options under away, storage, and uploads", () => {
+  it("are named in full, and only uploads.maxSize starts as anything, at 100 MB", () => {
     expect({ defaults: ownerDefaults, names: ownerOptionNames }).toStrictEqual({
-      defaults: { "previews.maxTotal": 1_000_000_000, "uploads.maxSize": 100_000_000 },
+      defaults: { "uploads.maxSize": 100_000_000 },
       names: [
         "away.after",
         "away.message",
-        "previews.maxTotal",
         "storage.s3.accessKeyId",
         "storage.s3.bucket",
         "storage.s3.endpoint",
@@ -49,7 +48,6 @@ describe("the options under store, uploads, and previews", () => {
     expect({
       named: credentialsNamed(
         Schema.decodeSync(OwnerOptions)({
-          "previews.maxTotal": 1,
           "storage.s3.bucket": "uploads",
           "storage.s3.secretAccessKey": "bucket-secret",
           "uploads.maxSize": 1,

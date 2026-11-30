@@ -125,12 +125,6 @@ const daemon = Command.make(
             );
           }
 
-          case "PreviewCacheFailed": {
-            return failed(
-              `Could not open the preview cache in ${directory}/previews.sqlite: ${error.reason}. You can remove the file; previews are fetched again.`
-            );
-          }
-
           case "DecodersMissing": {
             return failed(
               `This runtime cannot decode ${error.missing.join(", ")}, so it would read the journal incorrectly.`

@@ -33,7 +33,7 @@ const fold = (changes: readonly Change[]) => {
   return ownerInForceOf(held);
 };
 
-describe("folding the options under store, uploads, and previews", () => {
+describe("folding the options under away, storage, and uploads", () => {
   it("takes the latest Change of each option, and an unset back to its default or to none", () => {
     expect(
       fold([
@@ -47,7 +47,6 @@ describe("folding the options under store, uploads, and previews", () => {
       ])
     ).toStrictEqual({
       options: {
-        "previews.maxTotal": 1_000_000_000,
         "storage.s3.accessKeyId": "bucket-key",
         "storage.s3.bucket": "second",
         "uploads.maxSize": 100_000_000,
@@ -68,13 +67,33 @@ describe("folding the options under store, uploads, and previews", () => {
         unset("nope"),
       ])
     ).toStrictEqual({
-      options: { "previews.maxTotal": 1_000_000_000, "uploads.maxSize": 2048 },
+      options: { "uploads.maxSize": 2048 },
       sequence: 7,
     });
   });
 });
 
-describe("the options under store, uploads, and previews, kept", () => {
+describe("the options under away, storage, and uploads, kept", () => {
+  it("replays a Journal holding previews.maxTotal, an option this Daemon no longer has", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const journal = yield* makeMemoryJournal;
+
+        yield* journal.append({ _tag: "Change", change: set("previews.maxTotal", 2048) });
+        yield* journal.append({ _tag: "Change", change: set("uploads.maxSize", 1024) });
+        yield* journal.append({ _tag: "Change", change: unset("previews.maxTotal") });
+
+        return yield* OwnerConfiguration.use((options) => options.inForce).pipe(
+          Effect.provide(
+            layerOwnerConfiguration.pipe(Layer.provide(Layer.succeed(Journal, journal)))
+          )
+        );
+      }).pipe(Effect.provide(quiet))
+    );
+
+    expect(result).toStrictEqual({ options: { "uploads.maxSize": 1024 }, sequence: 3 });
+  });
+
   it("folds them again from the Journal on a restart, past every Network's Entries and the ui options", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
@@ -122,7 +141,6 @@ describe("the options under store, uploads, and previews, kept", () => {
 
     const inForce = {
       options: {
-        "previews.maxTotal": 1_000_000_000,
         "storage.s3.bucket": "uploads",
         "storage.s3.secretAccessKey": "bucket-secret",
         "uploads.maxSize": 100_000_000,

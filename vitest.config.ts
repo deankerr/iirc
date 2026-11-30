@@ -24,7 +24,6 @@ const differing = new Map<string, typeof endToEnd | typeof pure>([
   ["client", pure],
   ["daemon", endToEnd],
   ["frontend", pure],
-  ["link-fetch-bun", endToEnd],
   ["link-rules", pure],
   ["protocol", pure],
   ["timelines", pure],

@@ -22,7 +22,6 @@
     "./nick-menu": "./src/nick-menu.ts",
     "./notifications": "./src/notifications.ts",
     "./options": "./src/options.ts",
-    "./previews": "./src/previews.ts",
     "./removal": "./src/removal.ts",
     "./render": "./src/render.ts",
     "./search": "./src/search.ts",
