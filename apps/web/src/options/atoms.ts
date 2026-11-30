@@ -638,7 +638,7 @@ export const uploadsShown = Atom.make((get) =>
 );
 
 /**
- * Whether the options under `store`, `uploads`, and `previews` are wanted: the options show
+ * Whether the options under `storage`, `uploads`, and `previews` are wanted: the options show
  * them, and the Uploads make their links from one of them.
  */
 export const ownerWanted = Atom.make((get) => get(optionsShown) || get(uploadsShown));

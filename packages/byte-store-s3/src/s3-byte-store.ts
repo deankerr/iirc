@@ -12,6 +12,7 @@ import { Effect, Exit, FiberSet, Layer, Option, Pull, Redacted, Ref, Schema, Str
 export interface S3Options {
   /** The service's URL, such as `https://s3.us-east-1.amazonaws.com`. */
   readonly endpoint: string;
+  /** It must exist already, since Bun's S3 client cannot make one. */
   readonly bucket: string;
   readonly region: string;
   readonly accessKeyId: string;

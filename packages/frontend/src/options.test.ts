@@ -1950,7 +1950,7 @@ const owner: OwnerInForce = {
 };
 
 /**
- * What the options view lists under `store`, `uploads`, and `previews`: each one's name, value, and what
+ * What the options view lists under `storage`, `uploads`, and `previews`: each one's name, value, and what
  * it starts as.
  * @param inForce - The options in force, once read.
  * @param held - The Credentials the Vault holds, when known.

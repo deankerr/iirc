@@ -48,6 +48,9 @@ type Players = Effect.Success<UiConfiguration["Service"]["inForce"]>["options"][
  * A player host is already a lower-case DNS name, so it is written as it is, never checked
  * again. It is read on every response, never once at start, so a change to the list applies
  * on the next load.
+ *
+ * On iOS WebKit alone, React Aria's scroll locking adds a `<style>` that `style-src`
+ * refuses. The page works without that rule, so the refusal in the console is expected.
  * @param players - The hosts a player may play from, in the Owner's order.
  * @returns The `Content-Security-Policy` header's value.
  */

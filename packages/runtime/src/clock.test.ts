@@ -1,44 +1,35 @@
+import { describe, expect, it } from "@effect/vitest";
 import { Instant } from "@iirc/client";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
 
 import { now, sleepUntil } from "./clock.ts";
 
-const withTestClock = async <A>(effect: Effect.Effect<A>) =>
-  await Effect.runPromise(Effect.provide(effect, TestClock.layer()));
-
 describe("the Clock", () => {
-  it("wakes at an instant, and not before", async () => {
-    const woke = await withTestClock(
-      Effect.gen(function* () {
-        yield* TestClock.setTime(1000);
-        const sleeping = yield* Effect.forkChild(sleepUntil(Instant.make(61_000)));
+  it.effect("wakes at an instant, and not before", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1000);
+      const sleeping = yield* Effect.forkChild(sleepUntil(Instant.make(61_000)));
 
-        yield* TestClock.adjust(59_999);
-        const early = sleeping.pollUnsafe();
+      yield* TestClock.adjust(59_999);
+      const early = sleeping.pollUnsafe();
 
-        yield* TestClock.adjust(1);
-        yield* Fiber.join(sleeping);
-        const at = yield* now;
+      yield* TestClock.adjust(1);
+      yield* Fiber.join(sleeping);
 
-        return { at, early: early === undefined };
-      })
-    );
+      expect({ at: yield* now, early: early === undefined }).toStrictEqual({
+        at: 61_000,
+        early: true,
+      });
+    })
+  );
 
-    expect(woke).toStrictEqual({ at: 61_000, early: true });
-  });
+  it.effect("returns at once for an instant already past", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(5000);
+      yield* sleepUntil(Instant.make(1000));
 
-  it("returns at once for an instant already past", async () => {
-    const at = await withTestClock(
-      Effect.gen(function* () {
-        yield* TestClock.setTime(5000);
-        yield* sleepUntil(Instant.make(1000));
-
-        return yield* now;
-      })
-    );
-
-    expect(at).toBe(5000);
-  });
+      expect(yield* now).toBe(5000);
+    })
+  );
 });

@@ -14,7 +14,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 Four more labels are this repo's own:
 
-- `bug`: something built does not do what its README or an issue says it does.
+- `bug`: something built does not do what its tests, its doc comments, an ADR, or an issue say it does.
 - `priority`: the maintainer's current priority, taken up before anything else that is ready.
 - `low-priority`: when triaging or handing issues to agents, every other ready issue comes first.
 - `deferred`: acknowledged, and waiting until the maintainer removes the label before it can be triaged/started.

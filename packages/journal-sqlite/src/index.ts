@@ -1,6 +1,5 @@
 /**
- * The production adapter of the Journal port, on SQLite. See the README for the file
- * layout, the settings, and what "durable" means here.
+ * The production adapter of the Journal port, on SQLite.
  *
  * @packageDocumentation
  */

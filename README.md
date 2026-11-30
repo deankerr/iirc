@@ -6,13 +6,11 @@ iirc is an always-on IRC client you can build on. A headless Daemon stays on you
 
 - **The Daemon** stays on any number of Networks, redials with backoff, rejoins Channels, and answers the keepalive. It paces what it sends, and stops gracefully with a `QUIT`. It logs in to a service where there is no SASL, sends `OPER` with a Credential as each Session begins, takes a configured nick back once its holder leaves it, and answers CTCP `VERSION`, `PING`, `TIME`, and `CLIENTINFO` within a budget.
 - **The RFC floor,** on any Ircd that speaks RFC 1459 and 2812, with or without cap negotiation.
-- **IRCv3,** as Features the Client turns on while an Ircd offers them. `packages/client` lists each one.
+- **IRCv3,** as Features the Client turns on while an Ircd offers them. `packages/client/src/features` holds one file for each.
 - **The Journal** in SQLite. A restart rebuilds every Network from it, and News resumes from any point in it.
 - **The API:** configure and remove Networks, say things, hold Credentials, read what the Client knows and its machines' states, run Lookups, follow News as Server-Sent Events, read and close Timelines, and ask for a Message's Previews, which the Daemon fetches through a guard that keeps a stranger's link off our own network.
 - **Uploads** to an S3-compatible bucket, stripped first of any metadata drawing them does not need if they are JPEG, PNG, GIF, WebP, HEIC, or AVIF images, or MP4 or MOV videos, and served at their links by a listener of their own.
 - **The web frontend,** served by `iirc daemon --web` on the API's own origin: Timelines in split Panes, a Composer with commands, completion, and uploading, a keymap, search, Lookups, a Channel's members, a page's Preview under its link, the list of Uploads, notifications, options, and themes, on a desktop or a phone.
-
-Most packages' READMEs end with what the package does not do yet.
 
 ## Quick start
 
@@ -44,8 +42,6 @@ bun run build:web
 bun run iirc daemon --data-dir ~/.local/share/iirc --web=apps/web/dist
 ```
 
-To run it as a service instead, `bun run build:iirc` makes one executable with the web frontend inside, and `apps/iirc` installs it as a systemd user service.
-
 Then, from another shell, add a Network and watch it:
 
 ```sh
@@ -69,11 +65,38 @@ curl -X POST "$API/networks/libera/say" -H "$AUTH" -H 'content-type: application
   -d '{ "kind": "Privmsg", "target": "#my-channel", "text": "hello from iirc" }'
 ```
 
-Configuration always goes whole, so joining or parting a Channel is another `PUT`. `packages/api` lists every route.
+Configuration always goes whole, so joining or parting a Channel is another `PUT`. `packages/api/src/api.ts` declares every route.
+
+## Run it as a service
+
+`bun run build:iirc` makes one executable, `dist/iirc`, with the web frontend inside. `iirc key create` holds the data directory, so it refuses while the Daemon runs: create a key before the first start, or stop the service first. The first key also makes the data directory, which the service needs before it starts.
+
+As a systemd user service:
+
+```sh
+bun run build:iirc
+install -D -m 0755 dist/iirc ~/.local/bin/iirc
+install -D -m 0644 apps/iirc/systemd/iirc.service ~/.config/systemd/user/iirc.service
+~/.local/bin/iirc key create browser --data-dir ~/.local/share/iirc   # prints the key, once
+systemctl --user daemon-reload
+systemctl --user enable --now iirc
+```
+
+Then open `http://127.0.0.1:7667`, sign in with the key, and add a Network from the Composer, such as `/network add libera irc.libera.chat my-nick`. `journalctl --user -u iirc` shows the log. A user service runs only while its user has a session, so run `loginctl enable-linger` once for one that starts at boot and stays on after you log out. To upgrade, build again, copy the executable over the old one, and `systemctl --user restart iirc`.
+
+With Docker Compose, which needs nothing but Docker:
+
+```sh
+docker compose build
+docker compose run --rm iirc key create browser --data-dir /var/lib/iirc   # prints the key, once
+docker compose up -d
+```
+
+`docker compose logs -f iirc` shows the log. To upgrade, pull the checkout, then `docker compose build` and `docker compose up -d`, which recreates the container on the same data. `compose.yaml` publishes the API on the machine's loopback alone, which needs Docker Engine 28 or later, the first that keeps other machines on the network from reaching such a port. No image is published.
+
+The web frontend installs as an app from the browser. Installing needs a secure context, so a Daemon reached other than on `localhost` needs TLS in front of it. An app installed on iOS holds a Sign-in of its own, apart from Safari's.
 
 ## Repository
-
-Each package's README says what it does and what it guarantees.
 
 | Path | What |
 | --- | --- |
@@ -106,7 +129,6 @@ Each package's README says what it does and what it guarantees.
 | --------------------------- | ---------------------------------------- |
 | `VISION.md`                 | What iirc is for, and how we build it    |
 | `GLOSSARY.md`               | What each word means here                |
-| `ARCHITECTURE.md`           | How the pieces fit together              |
 | `docs/adr/`                 | Decisions and why                        |
 | `docs/agents/`              | How the agent skills use this repository |
 | `docs/irc-docs-2026-10-26/` | The IRC protocol documents we work from  |

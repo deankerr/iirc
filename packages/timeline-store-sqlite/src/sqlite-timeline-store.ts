@@ -192,7 +192,9 @@ const layout = [
   // Whether anything shown was added to a Timeline after it was closed, by the step that added it.
   "CREATE INDEX items_by_arrival ON items (timeline, step, ignored) WHERE ignored IS NULL",
   // Each Message's text, folded, by its item's id: an index of its runs of three characters,
-  // which holds no copy of the text. The store folds it, so SQLite compares it as it is.
+  // which holds no copy of the text. The store folds it, so SQLite compares it as it is:
+  // its own folding follows other tables beyond ASCII, and the tokenizer offers
+  // `remove_diacritics` only with that folding, so `foldForSearch` takes off accents itself.
   `CREATE VIRTUAL TABLE search USING fts5(
     text, content = '', contentless_delete = 1, tokenize = 'trigram case_sensitive 1'
   )`,
@@ -1532,7 +1534,10 @@ export const makeSqliteTimelineStore = (
 
     // One run of Gaps: those of the Network from `start` that began after `after` and at or
     // before `upTo` and the range's end, counted, with where the first began and the last
-    // ended. Every condition is on the key, so it reads only the run.
+    // ended. Every condition is on the key, so it reads only the run. Counting walks the
+    // run's Gaps in the index, and no running counts are kept to make it faster: the one
+    // backoff paces reconnects up to 5 minutes apart, so even an Ircd that drops every
+    // Session as it begins makes a few hundred Gaps a day.
     /** At a cursor, which Gaps a page keeps: those that began after it, or ended before it. */
     interface Cursor {
       readonly beganAfter?: Position | undefined;
@@ -1776,7 +1781,10 @@ export const makeSqliteTimelineStore = (
     // walk a search makes, and each is found in `items` by its row. They are ordered newest
     // first, and only the page is kept as they are, so a search costs one step for each
     // Message that holds the phrase, and never reads any other. CROSS JOIN keeps the index
-    // first, so a filter never turns it into a walk of a Timeline's items.
+    // first, so a filter never turns it into a walk of a Timeline's items. With 100,000
+    // Messages that hold the phrase it measured 60 to 75 ms, and 2 ms where one holds it,
+    // so no ranks or ordered copies are kept: a page of a search is a read the Owner asks
+    // for, not one made on every change.
     const search = (each: Search) => {
       const { after, since, until } = each;
 

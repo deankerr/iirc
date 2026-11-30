@@ -1,10 +1,10 @@
 /**
  * The options view: every option under `ui`, every option of every Network, and every
- * option under `store`, `uploads`, and `previews`, as the core derives and heads them from
+ * option under `storage`, `uploads`, and `previews`, as the core derives and heads them from
  * the Schemas, filtered as the Owner types. Each option takes two lines: its name and value,
  * then, dimmer, its description and its default. A list's value wraps between its elements,
  * each kept whole where it fits. An option under `ui` this device overrides
- * says so, beside the value every device shares. No device overrides one under `store`, `uploads`, or `previews`. React Aria's
+ * says so, beside the value every device shares. No device overrides one under `storage`, `uploads`, or `previews`. React Aria's
  * GridList gives it its keyboard: arrows move, Enter opens a menu of an option's choices
  * where its kind lists them, which ends in "Custom…" where it also takes text, edits the
  * focused value in place as its raw text, or a whole number in a number field, turns a
@@ -159,7 +159,7 @@ const Starts = ({ kind, starts }: { readonly kind: Kind; readonly starts: string
 
 /**
  * Sets an option to a value in its text syntax: a Network's through its Configuration, one
- * under `store`, `uploads`, or `previews` through the Daemon, and one under `ui` for every device, or for
+ * under `storage`, `uploads`, or `previews` through the Daemon, and one under `ui` for every device, or for
  * this device alone while it overrides it here, and a font's family always for this device
  * alone.
  * @returns How to set one.
@@ -206,7 +206,7 @@ const useSetTo = () => {
 };
 
 /**
- * Unsets an option: a Network's back to what a new Network starts with, one under `store`
+ * Unsets an option: a Network's back to what a new Network starts with, one under `storage`
  * or `uploads` back to its default or unset, and one under `ui` back to its default for
  * every device, or, while this device overrides it, back to the value every device shares.
  * @returns How to unset one.
