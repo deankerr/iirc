@@ -158,7 +158,7 @@ const ownerFailed = (tag: string): Outcome => {
       return {
         _tag: "NotDone",
         message:
-          "The storage, uploads, and previews settings changed while this was being saved, so nothing was changed. Try again.",
+          "The away, storage, and uploads settings changed while this was being saved, so nothing was changed. Try again.",
       };
     }
 

@@ -45,7 +45,7 @@ registry.mount(uiSync);
 // What the options show is read each time they come to show, however they came to.
 registry.mount(optionsSync);
 
-// The options under store, uploads, and previews are followed while they show, as nothing else draws on them.
+// The options under away, storage, and uploads are followed while they show, as nothing else draws on them.
 registry.mount(ownerSync);
 
 // The Uploads, followed while a Pane shows them.

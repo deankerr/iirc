@@ -9,10 +9,7 @@ import { BunDns, BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-
 import { makeS3ByteStore } from "@iirc/byte-store-s3";
 import { client } from "@iirc/client";
 import { layerSqliteJournal } from "@iirc/journal-sqlite";
-import type { LinkFetch } from "@iirc/link-fetch";
-import { layerBunLinkFetch } from "@iirc/link-fetch-bun";
 import type { Pacing } from "@iirc/outbox";
-import { layerSqlitePreviewCache } from "@iirc/preview-cache-sqlite";
 import { layerRuntime } from "@iirc/runtime";
 import { layerSqliteTimelineStore } from "@iirc/timeline-store-sqlite";
 import { layer as layerTransport } from "@iirc/transport-bun";
@@ -43,7 +40,6 @@ import { layerLinkListener } from "./link-listener.ts";
 import { layerLinkReader } from "./links/reader.ts";
 import { DataDirectoryFailed, holdDataDirectory } from "./lock.ts";
 import { OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
-import { layerPreviews } from "./previews/previews.ts";
 import { layerProjector } from "./projector.ts";
 import { SignIns } from "./sign-ins.ts";
 import { layerStoreBytes } from "./store-bytes.ts";
@@ -69,13 +65,8 @@ export interface DaemonOptions {
   readonly hangupDrain?: Duration.Input | undefined;
   /** How long stopping waits for each Network's Connections to close. 5 seconds unless given. */
   readonly stopTimeout?: Duration.Input | undefined;
-  /** iirc's version, which the link fetch names in its user agent and the Tail says. {@link version} unless given. */
+  /** iirc's version, which a link's read names in its user agent and the Tail says. {@link version} unless given. */
   readonly version?: string | undefined;
-  /**
-   * How Previews fetch a stranger's link. The guard under the fixed policy unless given, as
-   * production always has it. A test gives a fake, or the guard under a loopback policy.
-   */
-  readonly linkFetch?: Layer.Layer<LinkFetch> | undefined;
 }
 
 /** Where the API listens. */
@@ -237,30 +228,12 @@ const layerCore = (options: DaemonOptions) => {
     Layer.provide(Layer.merge(Layer.succeed(ByteStoreMaker, makeS3ByteStore), platform))
   );
 
-  const linkFetch = options.linkFetch ?? layerBunLinkFetch({ version: options.version ?? version });
-
-  // Previews read the Timelines and the `ui` options, fetch through the link fetch, are
-  // kept in the Preview cache, and keep their images in the bucket the options name.
-  const previews = layerPreviews.pipe(
-    Layer.provide(Layer.merge(linkFetch, Layer.succeed(ByteStoreMaker, makeS3ByteStore)))
-  );
-
-  // Uploads and Previews share the bytes in the store, which leave it only once neither
-  // refers to them, so both are given the one record of what is claimed and released.
-  const shared = layerStoreBytes.pipe(
-    Layer.provideMerge(
-      layerSqlitePreviewCache(`${dataDir}/previews.sqlite`).pipe(Layer.provide(BunFileSystem.layer))
-    )
-  );
-
+  // The Uploads claim and release the bytes in the store, so two of one hash never cross.
   // The `ui` options are folded from the Journal's Changes, beside the Runtime, and so are
   // the Uploads, and the aways marked when no Frontend is open. The options beyond `ui` are folded before it starts, since
   // it spares the Credentials they name, even as it finishes a removal cut short.
-  const owned = previews.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(timelines, layerUiConfiguration, uploads, layerAwayWhenClosed)
-    ),
-    Layer.provideMerge(shared)
+  const owned = Layer.mergeAll(timelines, layerUiConfiguration, uploads, layerAwayWhenClosed).pipe(
+    Layer.provideMerge(layerStoreBytes)
   );
 
   const runtime = runtimeFirstToStop(options).pipe(

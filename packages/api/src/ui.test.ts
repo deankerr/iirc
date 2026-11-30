@@ -1,72 +1,7 @@
 import { Option, Schema } from "effect";
-import { OpenApi } from "effect/http-api";
 import { describe, expect, it } from "vitest";
 
-import { DaemonApi } from "./api.ts";
-import { PreviewsEvent } from "./previews.ts";
 import { UiOptions, mutedCap, uiDefaults, uiSharedOnly } from "./ui.ts";
-
-const id = "0123456789abcdef0123456789abcdef";
-
-const page = {
-  description: "A page about cats.",
-  image: null,
-  kind: "page",
-  link: "https://example.com/cats",
-  player: null,
-  site: "example.com",
-  size: null,
-  stream: null,
-  thumbnail: false,
-  title: "Cats",
-  type: null,
-} as const;
-
-describe("Previews on the wire", () => {
-  it("says 409 to a press for a link not waiting", () => {
-    const document = OpenApi.fromApi(DaemonApi);
-    const press = document.paths["/api/timelines/{timeline}/previews/press"]?.post;
-
-    expect(Object.keys(press?.responses ?? {}).toSorted()).toStrictEqual([
-      "200",
-      "400",
-      "401",
-      "403",
-      "404",
-      "409",
-      "503",
-    ]);
-  });
-
-  it("carries each change with no event id, and a heartbeat", () => {
-    const item = { id, link: page.link, state: { _tag: "Ready", preview: page } };
-
-    const wire = [
-      { data: JSON.stringify(item), event: "changed" },
-      { data: "{}", event: "heartbeat" },
-    ];
-
-    const decoded = wire.map((event) => Schema.decodeUnknownSync(PreviewsEvent)(event));
-
-    expect(decoded[0]).toStrictEqual({ data: item, event: "changed" });
-    expect(decoded.map((event) => Schema.encodeSync(PreviewsEvent)(event))).toStrictEqual(wire);
-  });
-
-  it("says 409 to an ask while previews are off, and 404 for a Timeline or Message it does not have", () => {
-    const document = OpenApi.fromApi(DaemonApi);
-    const ask = document.paths["/api/timelines/{timeline}/previews"]?.post;
-
-    expect(Object.keys(ask?.responses ?? {}).toSorted()).toStrictEqual([
-      "200",
-      "400",
-      "401",
-      "403",
-      "404",
-      "409",
-      "503",
-    ]);
-  });
-});
 
 describe("ui.previews", () => {
   it("is off or on, off to start, which a device may override, and each conversation's own every device shares", () => {

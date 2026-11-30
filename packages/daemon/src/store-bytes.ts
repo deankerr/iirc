@@ -1,14 +1,10 @@
 /**
- * The bytes Uploads and Previews share in the store: one copy of each hash, which either may
- * refer to, and which leaves the store only when neither does.
+ * The bytes Uploads keep in the store: one copy of each hash, which any Upload of those bytes
+ * refers to, and which leaves the store only when none does.
  *
  * @packageDocumentation
  */
-import { createHash } from "node:crypto";
-
-import { Sha256 } from "@iirc/byte-store";
-import type { ByteStoreService, ByteStoreUnavailable } from "@iirc/byte-store";
-import { PreviewCache } from "@iirc/preview-cache";
+import type { ByteStoreService, ByteStoreUnavailable, Sha256 } from "@iirc/byte-store";
 import type { Scope } from "effect";
 import { Context, Deferred, Effect, Layer, Option, Semaphore } from "effect";
 
@@ -20,7 +16,7 @@ export interface Releasing {
   readonly store: Effect.Effect<ByteStoreService, ByteStoreUnavailable>;
 }
 
-/** The bytes Uploads and Previews share in the store. */
+/** The bytes Uploads keep in the store. */
 export class StoreBytes extends Context.Service<
   StoreBytes,
   {
@@ -32,25 +28,16 @@ export class StoreBytes extends Context.Service<
     readonly claimed: (hash: Sha256) => Effect.Effect<void, never, Scope.Scope>;
     /**
      * Deletes bytes from the store unless something still refers to them: a live Upload, a
-     * Preview kept, a claim, or a release of them already in progress. A Preview cache that
-     * cannot be read keeps them, and a store that cannot delete them leaves them, each logged.
+     * claim, or a release of them already in progress. A store that cannot delete them leaves
+     * them, logged.
      */
     readonly release: (hash: Sha256, how: Releasing) => Effect.Effect<void>;
   }
 >()("@iirc/daemon/StoreBytes") {}
 
-/**
- * The hash a store keeps bytes under.
- * @param bytes - The bytes.
- * @returns Their SHA-256, as hex.
- */
-export const hashOf = (bytes: Uint8Array) =>
-  Sha256.make(createHash("sha256").update(bytes).digest("hex"));
-
-/** The bytes Uploads and Previews share, needing the Preview cache. */
+/** The bytes Uploads keep in the store. */
 export const layerStoreBytes = Layer.effect(StoreBytes)(
   Effect.gen(function* () {
-    const cache = yield* PreviewCache;
     // Claims and releases in progress are read and changed only under the turn, and so is
     // the decision to release, so a claim and a release of one hash never cross.
     const turn = yield* Semaphore.make(1);
@@ -97,22 +84,6 @@ export const layerStoreBytes = Layer.effect(StoreBytes)(
         const free = yield* turn.withPermit(
           Effect.gen(function* () {
             if (claims.has(hash) || releasing.has(hash) || (yield* how.uploaded)) {
-              return Option.none();
-            }
-
-            const previewed = yield* cache.refers(hash).pipe(
-              Effect.catch((error) =>
-                Effect.as(
-                  Effect.logWarning("Could not check the preview cache, so the bytes were kept", {
-                    hash,
-                    reason: error.reason,
-                  }),
-                  true
-                )
-              )
-            );
-
-            if (previewed) {
               return Option.none();
             }
 

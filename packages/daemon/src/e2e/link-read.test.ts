@@ -3,11 +3,11 @@ import * as Https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { loopbackPolicy } from "@iirc/link-fetch/testing";
 import { Effect, Schema } from "effect";
 import { Dns } from "effect/net";
 import { describe, expect, it } from "vitest";
 
+import { loopbackPolicy } from "../links/policy.ts";
 import { makeLinkReader } from "../links/reader.ts";
 
 /**

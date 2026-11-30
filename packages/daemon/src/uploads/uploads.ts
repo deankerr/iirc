@@ -748,7 +748,7 @@ export const layerUploads = (dataDir: string) =>
         return taken ? yield* freshId : id;
       });
 
-      // Bytes leave the store only once no live Upload and no Preview has them. An upload
+      // Bytes leave the store only once no live Upload has them and no upload claims them. An upload
       // claims its hash before it puts, until it has journaled or failed, since what is held
       // cannot say an upload of the same bytes is on its way.
       const release = (hash: Sha256) =>

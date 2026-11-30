@@ -7,14 +7,14 @@
 import { getCACertificates } from "node:tls";
 
 import type { LinkRead } from "@iirc/api";
-import { admit, fixedPolicy, parseLink, writeAddress } from "@iirc/link-fetch";
-import type { Address, LinkPolicy, Target } from "@iirc/link-fetch";
 import { Cache, Context, Duration, Effect, Exit, Layer, Semaphore, Stream } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import type { HttpClientRequest } from "effect/http";
 import { Dns, NetAddress } from "effect/net";
 
 import { mimeOf, readPage, readText } from "./page.ts";
+import { admit, fixedPolicy, parseLink, writeAddress } from "./policy.ts";
+import type { Address, LinkPolicy, Target } from "./policy.ts";
 
 /** The bounds of every read. */
 export const limits = {

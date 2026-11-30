@@ -8,9 +8,10 @@ iirc is an always-on IRC client you can build on. A headless Daemon stays on you
 - **The RFC floor,** on any Ircd that speaks RFC 1459 and 2812, with or without cap negotiation.
 - **IRCv3,** as Features the Client turns on while an Ircd offers them. `packages/client/src/features` holds one file for each.
 - **The Journal** in SQLite. A restart rebuilds every Network from it, and News resumes from any point in it.
-- **The API:** configure and remove Networks, say things, hold Credentials, read what the Client knows and its machines' states, run Lookups, follow News as Server-Sent Events, read and close Timelines, and ask for a Message's Previews, which the Daemon fetches through a guard that keeps a stranger's link off our own network.
+- **The API:** configure and remove Networks, say things, hold Credentials, read what the Client knows and its machines' states, run Lookups, follow News as Server-Sent Events, read and close Timelines, and have the Daemon read a link for a page's words and image, refusing any link that leads into a private network.
 - **Uploads** to an S3-compatible bucket, stripped first of any metadata drawing them does not need if they are JPEG, PNG, GIF, WebP, HEIC, or AVIF images, or MP4 or MOV videos, and served at their links by a listener of their own.
-- **The web frontend,** served by `iirc daemon --web` on the API's own origin: Timelines in split Panes, a Composer with commands, completion, and uploading, a keymap, search, Lookups, a Channel's members, a page's Preview under its link, the list of Uploads, notifications, options, and themes, on a desktop or a phone.
+- **The web frontend,** served by `iirc daemon --web` on the API's own origin: Timelines in split Panes, a Composer with commands, completion, and uploading, a keymap, search, Lookups, a Channel's members, the list of Uploads, notifications, options, and themes, on a desktop or a phone.
+- **Previews** are worked out in the browser from each link, and their images, video and sound load straight from the link's host. When a Preview loads, each site your browser asks for it, such as the link's host, the host of its image or video, or the site a rule reads it from, sees your browser's address, so Previews are off until you turn them on with `ui.previews`, for every device or as one device's own choice, or with `/previews` in one conversation.
 
 ## Quick start
 
@@ -50,7 +51,7 @@ AUTH="Authorization: Bearer $KEY"
 
 curl -X PUT "$API/networks/libera" -H "$AUTH" -H 'content-type: application/json' -d '{
   "enabled": true,
-  "ircds": [{ "host": "irc.libera.chat", "port": 6697, "tls": true }],
+  "servers": [{ "host": "irc.libera.chat", "port": 6697, "tls": true }],
   "nicks": ["my-nick"], "username": "iirc", "realname": "iirc",
   "login": { "_tag": "None" },
   "channels": [{ "name": "#my-channel" }],
@@ -104,20 +105,17 @@ The web frontend installs as an app from the browser. Installing needs a secure 
 | `packages/client` | The Client, iirc's pure understanding of one Network, and its transcript test kit |
 | `packages/outbox` | Pacing: which Line leaves next, and when |
 | `packages/timelines` | Timelines as a fold over News |
+| `packages/link-rules` | What a link's Preview is, worked out from its address, and the hosts it reads from and frames |
 | `packages/frontend` | The web frontend's core: what it shows, as plain data and reducers |
 | `packages/api` | The HTTP API every Frontend uses, as Schemas and typed errors |
 | `packages/runtime` | The Runtime, and the ports it drives Clients through: Transport, Journal, Vault, and Clock |
 | `packages/timeline-store` | The Timeline store port and its laws |
-| `packages/preview-cache` | The Preview cache port and its laws |
 | `packages/byte-store` | The byte store port and its laws |
-| `packages/link-fetch` | The link fetch port, the address policy, and a fake adapter |
 | `packages/transport-bun` | The production Transport: TCP and TLS on Bun |
 | `packages/journal-sqlite` | The production Journal: Entries in SQLite |
 | `packages/vault-file` | The production Vault: Credentials in a `0600` file |
 | `packages/timeline-store-sqlite` | The production Timeline store, in SQLite |
-| `packages/preview-cache-sqlite` | The production Preview cache, in SQLite |
 | `packages/byte-store-s3` | The byte store in an S3-compatible bucket |
-| `packages/link-fetch-bun` | The guard: fetches a stranger's link on Bun, pinned to the addresses it checked |
 | `packages/daemon` | The Daemon: wires it all together and serves the API |
 | `apps/iirc` | The `iirc` executable |
 | `apps/web` | The web frontend: React over its core, built with Vite |

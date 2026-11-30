@@ -1,5 +1,7 @@
 # A Preview's card has one disclosure
 
+Superseded by [ADR 0024](0024-a-preview-appears-once-at-one-size.md).
+
 A link card is collapsed or expanded, and nothing else. Expanded shows its words whole and its media large, together, and its media plays only where it is expanded: a thumbnail that plays expands the card and plays in the one press, and collapsing unmounts the media, which stops it. A card whose link is itself media has no disclosure at all.
 
 The card it replaced had two switches, each held where it was drawn: a description pressed open, and a thumbnail pressed into the media large, which could not be pressed back. Together they made states nobody designed, such as a description open over a thumbnail, or media that could only be closed by hiding the whole Preview, and every new kind of media had to be fitted to both. One reversible switch leaves two states to draw, each designed, and gives the keyboard and assistive technology one control that says which the card is in.

@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 
 import { deviceUi } from "../options/device.ts";
 import { optionsState } from "../options/state.ts";
-import { previewsShownIn } from "./atoms.ts";
+import { choosing, previewsShownIn } from "./atoms.ts";
 
 const timeline = Schema.decodeSync(TimelineId)("00000000000001-00000000-00000000");
+const other = Schema.decodeSync(TimelineId)("00000000000002-00000000-00000000");
 
 /**
  * Whether the Timeline shows Previews, as this device reads it.
@@ -76,5 +77,17 @@ describe(previewsShownIn, () => {
     ["nothing before the shared options are read", { device: "on", shared: undefined }, false],
   ] as const)("%s", (_case, where, shown) => {
     expect(shownWith(where)).toBe(shown);
+  });
+});
+
+describe(choosing, () => {
+  it("makes or removes one conversation's own choice, leaving the others", () => {
+    const timelines = { [other]: "on", [timeline]: "on" } as const;
+
+    expect([
+      choosing(timelines, timeline, "off"),
+      choosing(timelines, timeline, undefined),
+      choosing({}, other, undefined),
+    ]).toStrictEqual([{ [other]: "on", [timeline]: "off" }, { [other]: "on" }, {}]);
   });
 });

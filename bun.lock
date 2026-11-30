@@ -123,11 +123,7 @@
         "@iirc/byte-store-s3": "workspace:*",
         "@iirc/client": "workspace:*",
         "@iirc/journal-sqlite": "workspace:*",
-        "@iirc/link-fetch": "workspace:*",
-        "@iirc/link-fetch-bun": "workspace:*",
         "@iirc/outbox": "workspace:*",
-        "@iirc/preview-cache": "workspace:*",
-        "@iirc/preview-cache-sqlite": "workspace:*",
         "@iirc/protocol": "workspace:*",
         "@iirc/runtime": "workspace:*",
         "@iirc/timeline-store": "workspace:*",
@@ -172,27 +168,6 @@
         "vitest": "catalog:",
       },
     },
-    "packages/link-fetch": {
-      "name": "@iirc/link-fetch",
-      "version": "0.0.0",
-      "dependencies": {
-        "effect": "catalog:",
-      },
-      "devDependencies": {
-        "vitest": "catalog:",
-      },
-    },
-    "packages/link-fetch-bun": {
-      "name": "@iirc/link-fetch-bun",
-      "version": "0.0.0",
-      "dependencies": {
-        "@iirc/link-fetch": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
-        "vitest": "catalog:",
-      },
-    },
     "packages/link-rules": {
       "name": "@iirc/link-rules",
       "version": "0.0.0",
@@ -211,30 +186,6 @@
       },
       "devDependencies": {
         "fast-check": "4.10.2",
-        "vitest": "catalog:",
-      },
-    },
-    "packages/preview-cache": {
-      "name": "@iirc/preview-cache",
-      "version": "0.0.0",
-      "dependencies": {
-        "@iirc/api": "workspace:*",
-        "@iirc/byte-store": "workspace:*",
-        "@iirc/runtime": "workspace:*",
-        "effect": "catalog:",
-      },
-    },
-    "packages/preview-cache-sqlite": {
-      "name": "@iirc/preview-cache-sqlite",
-      "version": "0.0.0",
-      "dependencies": {
-        "@effect/sql-sqlite-bun": "catalog:",
-        "@iirc/preview-cache": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@effect/platform-bun": "catalog:",
-        "@iirc/runtime": "workspace:*",
         "vitest": "catalog:",
       },
     },
@@ -451,17 +402,9 @@
 
     "@iirc/journal-sqlite": ["@iirc/journal-sqlite@workspace:packages/journal-sqlite"],
 
-    "@iirc/link-fetch": ["@iirc/link-fetch@workspace:packages/link-fetch"],
-
-    "@iirc/link-fetch-bun": ["@iirc/link-fetch-bun@workspace:packages/link-fetch-bun"],
-
     "@iirc/link-rules": ["@iirc/link-rules@workspace:packages/link-rules"],
 
     "@iirc/outbox": ["@iirc/outbox@workspace:packages/outbox"],
-
-    "@iirc/preview-cache": ["@iirc/preview-cache@workspace:packages/preview-cache"],
-
-    "@iirc/preview-cache-sqlite": ["@iirc/preview-cache-sqlite@workspace:packages/preview-cache-sqlite"],
 
     "@iirc/protocol": ["@iirc/protocol@workspace:packages/protocol"],
 

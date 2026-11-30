@@ -30,7 +30,6 @@ import {
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
-  UnknownImage,
   UnknownUpload,
   UploadTooLarge,
   UploadUnreadable,
@@ -45,7 +44,6 @@ import type {
   LookQuery,
   NewsEvent,
   OptionsEvent,
-  PreviewsEvent,
   ProjectionEvent,
   TailEvent,
   TimelineChangesEvent,
@@ -99,8 +97,6 @@ import type { MarkingFailed } from "./marking.ts";
 import { membersPage, rankOrder } from "./members.ts";
 import { OwnerConfiguration, optionValueJson } from "./options.ts";
 import type { OptionsChangedSince } from "./options.ts";
-import { Previews } from "./previews/previews.ts";
-import { servedImage, servedStream } from "./previews/serving.ts";
 import { Projector } from "./projector.ts";
 import type { Progress } from "./projector.ts";
 import { SignIns } from "./sign-ins.ts";
@@ -1585,63 +1581,6 @@ export const LinksHandlers = links.pipe(
   Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
 );
 
-// A Message's Previews, asked for by its place, and every change of one, as it happens.
-const previews = HttpApiBuilder.group(
-  DaemonApi,
-  "previews",
-  Effect.fn(function* (handlers) {
-    const held = yield* Previews;
-
-    return handlers
-      .handle("ask", ({ params, payload }) =>
-        held.ask(params.timeline, payload.position).pipe(
-          Effect.map((found) => ({ previews: found })),
-          Effect.catchTags({
-            TimelineStoreFailed: (error) => Effect.fail(timelinesFailed(error)),
-          })
-        )
-      )
-      .handle("held", ({ params, payload }) =>
-        held.held(params.timeline, payload.positions).pipe(
-          Effect.map((found) => ({ messages: found })),
-          Effect.catchTags({
-            TimelineStoreFailed: (error) => Effect.fail(timelinesFailed(error)),
-          })
-        )
-      )
-      .handle("press", ({ params, payload }) =>
-        held.press(params.timeline, payload.position, payload.link).pipe(
-          Effect.catchTags({
-            TimelineStoreFailed: (error) => Effect.fail(timelinesFailed(error)),
-          })
-        )
-      )
-      .handle("changes", () =>
-        followed(
-          held.changes.pipe(
-            Stream.map((item): PreviewsEvent => ({ data: item, event: "changed" }))
-          ),
-          { data: {}, event: "heartbeat" }
-        )
-      )
-      .handleRaw("images", ({ params, request }) =>
-        servedImage(held, params.hash, request.headers["if-none-match"]).pipe(
-          Effect.catchTags({
-            ByteStoreUnavailable: (error) => Effect.fail(storeUnavailable(error)),
-            NoSuchImage: () => Effect.fail(new UnknownImage({ hash: params.hash })),
-          })
-        )
-      )
-      .handleRaw("stream", ({ params, query, request }) =>
-        servedStream(held, query.timeline, query.position, params.id, request.headers.range).pipe(
-          Effect.catchTags({
-            TimelineStoreFailed: (error) => Effect.fail(timelinesFailed(error)),
-          })
-        )
-      );
-  })
-);
-
 // A body over the limit is refused unread, and Bun's graceful stop waits for a client
 // still sending one, so the 413 closes its Connection rather than hold up the Daemon's
 // shutdown. The limit's error reaches here as a defect. An upload answered with an error may
@@ -1669,11 +1608,11 @@ const bodyLimit = HttpRouter.middleware(
   { global: true }
 );
 
-// `/api/uploads/<id>/content` and `/api/previews/images/<hash>`.
-const contentPath = /^\/api\/(?:uploads\/[^/]+\/content|previews\/images\/[^/]+)$/u;
+// `/api/uploads/<id>/content`.
+const contentPath = /^\/api\/uploads\/[^/]+\/content$/u;
 
-// An Upload's bytes, or a Preview's image, the store could not give are never kept by a
-// cache, as at an Upload's link. The contract's errors carry no headers, so this is set on
+// An Upload's bytes the store could not give are never kept by a cache, as at an Upload's
+// link. The contract's errors carry no headers, so this is set on
 // the way out.
 const contentUnavailable = HttpRouter.middleware(
   (app) =>
@@ -1702,7 +1641,6 @@ export const ApiHandlers = Layer.mergeAll(
   ui,
   options,
   uploads,
-  previews,
   links,
   credentials,
   tail

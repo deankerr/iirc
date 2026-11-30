@@ -301,7 +301,7 @@ describe("names", () => {
       hyphenated: [hyphenated, "nicks"],
       member: [hyphenated, "login", "account"],
       noNetwork:
-        "There is no option libera.nicks. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, uploads.<option>, or previews.<option>.",
+        "There is no option libera.nicks. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, or uploads.<option>.",
       none: "There is no option network.libera.nope.",
       uppercase: "There is no option network.Libera.nicks.",
     });
@@ -1863,7 +1863,7 @@ describe("the options under ui", () => {
       unknown: {
         _tag: "Invalid",
         message:
-          "There is no option ui.palette. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, uploads.<option>, or previews.<option>.",
+          "There is no option ui.palette. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, or uploads.<option>.",
       },
       unset: change("conversation.activity", undefined, false),
       unsetDevice: change("theme", undefined, true),
@@ -1886,7 +1886,6 @@ const owned = (option: string, value: Json | undefined) => ({
 
 const owner: OwnerInForce = {
   options: Schema.decodeSync(OwnerOptions)({
-    "previews.maxTotal": 2048,
     "storage.s3.accessKeyId": "Owner.storage.s3.accessKeyId",
     "storage.s3.bucket": "uploads",
     "uploads.maxSize": 1024,
@@ -1896,7 +1895,7 @@ const owner: OwnerInForce = {
 };
 
 /**
- * What the options view lists under `storage`, `uploads`, and `previews`: each one's name, value, and what
+ * What the options view lists under `away`, `storage`, and `uploads`: each one's name, value, and what
  * it starts as.
  * @param inForce - The options in force, once read.
  * @param held - The Credentials the Vault holds, when known.
@@ -1905,7 +1904,7 @@ const owner: OwnerInForce = {
 const ownerRows = (inForce: OwnerInForce | undefined, held: ReadonlySet<string> | undefined) =>
   ownerOptionsOf(inForce, held).map((option) => [option.name, option.value, option.starts]);
 
-describe("the options under storage, uploads, and previews", () => {
+describe("the options under away, storage, and uploads", () => {
   it("are every field of the contract's Schema, by its full name, each described", () => {
     expect({
       described: ownerFields.every((field) => field.description !== ""),
@@ -1918,8 +1917,8 @@ describe("the options under storage, uploads, and previews", () => {
 
   it("list each value in force, its default or unset, and a password's name and whether it is held", () => {
     expect({
-      held: ownerRows(owner, new Set(["Owner.storage.s3.accessKeyId"])).slice(3, 5),
-      notHeld: ownerRows(owner, new Set()).slice(3, 4),
+      held: ownerRows(owner, new Set(["Owner.storage.s3.accessKeyId"])).slice(2, 4),
+      notHeld: ownerRows(owner, new Set()).slice(2, 3),
       read: ownerRows(owner, undefined),
       unread: [...new Set(ownerOptionsOf(undefined, undefined).map((option) => option.value._tag))],
     }).toStrictEqual({
@@ -1941,7 +1940,6 @@ describe("the options under storage, uploads, and previews", () => {
       read: [
         ["away.after", { _tag: "Unset" }, "unset"],
         ["away.message", { _tag: "Unset" }, "unset"],
-        ["previews.maxTotal", { _tag: "Shown", text: "2048" }, "1000000000"],
         [
           "storage.s3.accessKeyId",
           { _tag: "Credential", held: undefined, name: "Owner.storage.s3.accessKeyId" },
@@ -1997,12 +1995,12 @@ describe("the options under storage, uploads, and previews", () => {
       root: {
         _tag: "Invalid",
         message:
-          "There is no option storage. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, uploads.<option>, or previews.<option>.",
+          "There is no option storage. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, or uploads.<option>.",
       },
       typo: {
         _tag: "Invalid",
         message:
-          "There is no option uploads.maxsize. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, uploads.<option>, or previews.<option>.",
+          "There is no option uploads.maxsize. Options are named network.<id>.<option>, ui.<option>, away.<option>, storage.<option>, or uploads.<option>.",
       },
     });
   });
@@ -2117,7 +2115,6 @@ describe("the options under storage, uploads, and previews", () => {
       derived: derivedOwnerCredential("storage.s3.secretAccessKey"),
       named: ownerCredentialFor(
         Schema.decodeSync(OwnerOptions)({
-          "previews.maxTotal": 1,
           "storage.s3.accessKeyId": "kept",
           "uploads.maxSize": 1,
         }),
@@ -2207,7 +2204,6 @@ describe("the options view's headings", () => {
         ["away", 2, true],
         ["network.libera", optionsOf(libera, plain, undefined).length, true],
         ["network.my-net", optionsOf(hyphenated, plain, undefined).length, true],
-        ["previews", 1, true],
         ["storage", 5, true],
         ["ui", Object.keys(uiDefaults).length, true],
         ["uploads", 5, true],
@@ -2216,10 +2212,7 @@ describe("the options view's headings", () => {
     },
     {
       filter: "*maxTotal",
-      shown: [
-        ["previews", 1, true],
-        ["uploads", 1, true],
-      ],
+      shown: [["uploads", 1, true]],
       why: "a group the filter leaves empty has no heading",
     },
     {
@@ -2305,7 +2298,7 @@ describe("a change on its way", () => {
     expect(shownOf(unset, "network.libera.realname")).not.toStrictEqual(text("Dean"));
   });
 
-  it("shows a value set or unset at once, under storage, uploads, and previews", () => {
+  it("shows a value set or unset at once, under away, storage, and uploads", () => {
     const set = folded([
       ...read,
       { _tag: "Asked", change: bucket("uploads") },
@@ -2332,7 +2325,7 @@ describe("a change on its way", () => {
     });
   });
 
-  it("leaves out a value its Schema refuses, under storage, uploads, and previews", () => {
+  it("leaves out a value its Schema refuses, under away, storage, and uploads", () => {
     const state = folded([
       ...read,
       { _tag: "OwnerRead", owner: { ...owner, sequence: 2 } },
@@ -2451,7 +2444,7 @@ describe("a change on its way", () => {
     expect(shownOf(state, "network.libera.realname")).toStrictEqual(text("Dean"));
   });
 
-  it("lets go of those of ui, or of storage, uploads, and previews, once the page signs out", () => {
+  it("lets go of those of ui, or of away, storage, and uploads, once the page signs out", () => {
     const asked = folded([
       ...read,
       { _tag: "Asked", change: time("HH:mm:ss") },

@@ -12,7 +12,7 @@
 
 **Owner**: The one human a deployment belongs to. _Avoid_: User, admin, operator. _UI_: you, your
 
-**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it, except what a **Preview** fetched and the bytes of an **Upload**. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
+**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it, except the bytes of an **Upload**. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
 
 **Entry**: One numbered record in the **Journal**, such as a **Line**, a **Connection** opening or closing, or a **Change**. _Avoid_: Event, record, row
 
@@ -28,7 +28,7 @@
 
 **Link listener**: The **Daemon**'s second address, which answers a request for an **Upload**'s link and nothing else, and is all of iirc the **Owner** puts on the internet. _Avoid_: Public listener, second listener, file server. _UI_: upload server
 
-**Store**: The S3-compatible bucket the **Owner** names, where the **Daemon** keeps the bytes of **Uploads** and a **Preview**'s images. _Avoid_: Bucket (for the role), storage, blob store. _UI_: storage
+**Store**: The S3-compatible bucket the **Owner** names, where the **Daemon** keeps the bytes of **Uploads**. _Avoid_: Bucket (for the role), storage, blob store. _UI_: storage
 
 **Key**: A secret the **Owner** makes so a **Frontend** can use the API, held by a script or agent or traded by a browser for a **Sign-in**. Not a **Credential**, which the **Daemon** uses on the **Owner**'s behalf. _Avoid_: Token, API token, password. _UI_: API key
 
@@ -86,7 +86,7 @@
 
 **Composer**: Where the **Owner** writes a **Message** or a command. _Avoid_: Input, message input, prompt. _UI_: message input
 
-**Preview**: What the **Daemon** learns of a link in a **Message** beyond its address, such as a page's title and image or the media itself, for any **Frontend** to show. _Avoid_: Embed, unfurl, card
+**Preview**: What a **Frontend** shows of a link in a **Message** beyond its address, such as a page's title and image or the media itself, worked out from the link alone. _Avoid_: Embed, unfurl, card
 
 **Read Marker**: How far through a **Timeline** the **Owner** has read, shared by every **Frontend**. _Avoid_: Unread pointer, last seen
 

@@ -4,13 +4,17 @@
  *
  * @packageDocumentation
  */
-import { Equal, Result } from "effect";
+import { Equal, Result, Schema } from "effect";
 import { IpNetwork, NetAddress } from "effect/net";
 
-import { LinkRefused } from "./link-fetch.ts";
+/** The policy refused the link or every address its name resolved to. */
+export class LinkRefused extends Schema.TaggedError<
+  LinkRefused,
+  { readonly brand: unique symbol }
+>()("LinkRefused", { reason: Schema.String }) {}
 
 /** A special address the policy admits anyway, on one port only. Tests use one. */
-export interface Admitted {
+interface Admitted {
   readonly address: string;
   readonly port: number;
 }
@@ -25,6 +29,18 @@ export interface LinkPolicy {
 
 /** The policy production uses: `http` and `https` on 80 and 443, to public addresses only. */
 export const fixedPolicy: LinkPolicy = { admitted: [], ports: [80, 443] };
+
+/**
+ * The fixed policy, admitting also one loopback address on one port, where a test's server
+ * listens. Nothing else special is admitted, and no other port. Production never uses it.
+ * @param port - The server's port, which the kernel picked.
+ * @param address - The server's address.
+ * @returns The policy.
+ */
+export const loopbackPolicy = (port: number, address = "127.0.0.1"): LinkPolicy => ({
+  ...fixedPolicy,
+  admitted: [{ address, port }],
+});
 
 /** An IP address, IPv4 or IPv6. */
 export type Address = NetAddress.IpAddress;
