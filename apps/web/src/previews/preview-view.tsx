@@ -3,7 +3,8 @@
  * its top trailing corner that collapses it or expands it again.
  *
  * Media stands in a box of one size, whatever its own, so a Preview is as tall before
- * anything loads as after. Everything is requested with no referrer. An image loads once it
+ * anything loads as after. Media is requested with no referrer, and a player's frame with
+ * the page's origin alone, never its path. An image loads once it
  * is near the view, and a press opens it larger. An animated one waits for a press where the
  * device reduces motion or `ui.previews.animate` is off. A video or a sound asks for its
  * metadata alone until played, and a player is its poster under a play button, its frame
@@ -106,6 +107,10 @@ const ImageView = ({
 
 /**
  * A player: its poster under a play button, and its frame only once pressed.
+ *
+ * The frame is sent the page's origin as its referrer, never its path, where everything
+ * else is sent none: YouTube refuses to play a frame sent no referrer at all, as Error 153
+ * "Video player configuration error", whatever `origin` or `widget_referrer` it is given.
  * @param props - The player, and what it is called.
  * @returns The player.
  */
@@ -118,7 +123,7 @@ const PlayerView = ({ name, player }: { readonly name: string; readonly player: 
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
         allowFullScreen
         className={styles.fill}
-        referrerPolicy="no-referrer"
+        referrerPolicy="strict-origin-when-cross-origin"
         // oxlint-disable-next-line react/iframe-missing-sandbox -- a player is another site's, which the page's frame-src limits, so its own origin gives it nothing of ours, and it needs both to play
         sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
         src={player.frame}

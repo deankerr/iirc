@@ -1,29 +1,42 @@
 /**
  * The link rules: what a link is, decided from its address alone, as a plan. A rule either
- * shows a Preview at once, or leaves the link to the Daemon to read. The first rule that
- * matches decides, and a link no rule matches is asked of the Daemon as it is.
+ * shows a Preview at once, reads one JSON answer from the browser and maps it to a Preview,
+ * or leaves the link to the Daemon to read. The first rule that matches decides, and a link
+ * no rule matches is asked of the Daemon as it is.
  *
  * Each site's accommodation is one rule, with the reason for it beside it.
  *
  * @packageDocumentation
  */
-import { Result } from "effect";
+import { Predicate, Result, Schema, SchemaGetter } from "effect";
+import type { Types } from "effect";
 import { Url } from "effect/http";
 
-import type { Media, Preview } from "./preview.ts";
+import type { Media, Player, Preview, Words } from "./preview.ts";
 
 /**
- * What to do for a link: `Show` a Preview now, with no request; or `Ask` the Daemon to read
- * a link, which may be another than the one given.
+ * What to do for a link: `Show` a Preview now, with no request; `Read` an address as JSON
+ * from the browser, and decode the answer to a Preview with `answer`; or `Ask` the Daemon to
+ * read a link, which may be another than the one given.
  */
 export type Plan =
   | { readonly _tag: "Show"; readonly preview: Preview }
+  | {
+      readonly _tag: "Read";
+      readonly address: string;
+      readonly answer: Schema.Decoder<Preview>;
+    }
   | { readonly _tag: "Ask"; readonly link: string };
 
-/** A rule: a name, and the plan for a link it matches, or nothing for one it does not. */
+/**
+ * A rule: a name, the plan for a link it matches, or nothing for one it does not, and the
+ * hosts its plans read from and frame, for the page's content security policy.
+ */
 interface Rule {
   readonly name: string;
   readonly plan: (link: URL) => Plan | undefined;
+  readonly reads?: readonly string[];
+  readonly frames?: readonly string[];
 }
 
 /** The schemes of the web, which a site's own rule matches alone. */
@@ -119,8 +132,168 @@ const imgurGifv: Rule = {
   },
 };
 
+/**
+ * A Preview a rule built from a site's answer. The answer's own Schema is what makes it one,
+ * so this only stands for it as the end of the decoding.
+ */
+const Built = Schema.declare((input: unknown): input is Preview => Predicate.isObject(input));
+
+/**
+ * A Schema that decodes a site's answer to a Preview, one way only: nothing is ever encoded
+ * back to the site.
+ * @param answer - The answer's Schema.
+ * @param preview - The Preview it maps to.
+ * @returns The Schema.
+ */
+const decodedAs = <A>(answer: Schema.Decoder<A>, preview: (decoded: A) => Preview) =>
+  answer.pipe(
+    Schema.decodeTo(Built, {
+      decode: SchemaGetter.transform(preview),
+      encode: SchemaGetter.forbiddenEncoding,
+    })
+  );
+
+/** The host YouTube answers oEmbed from, which answers a page on another origin. */
+const youtubeOEmbed = "www.youtube.com";
+
+/** The host YouTube's player is framed from, which sets no cookie until it plays. */
+const youtubeFrame = "www.youtube-nocookie.com";
+
+const youtubeHosts: ReadonlySet<string> = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+]);
+
+const youtubeId = /^[\w-]{11}$/u;
+
+/** A video's own path on YouTube: a Short, or a stream, by its id. */
+const youtubePath = /^\/(?:shorts|live)\/(?<id>[^/]+)\/?$/u;
+
+/** A start time as YouTube writes one: seconds alone, or in hours, minutes and seconds. */
+const youtubeStart = /^(?:(?<hours>\d+)h)?(?:(?<minutes>\d+)m)?(?:(?<seconds>\d+)s?)?$/u;
+
+/**
+ * The video a YouTube link is of: a `watch` page, a Short, a stream, or a `youtu.be` link,
+ * on YouTube or YouTube Music.
+ * @param link - The link.
+ * @returns Its id, or nothing when it is not a video's.
+ */
+const youtubeIdOf = (link: URL): string | undefined => {
+  if (!web.has(link.protocol)) {
+    return undefined;
+  }
+
+  let id: string | undefined = undefined;
+
+  if (link.hostname === "youtu.be") {
+    id = link.pathname.slice(1);
+  } else if (youtubeHosts.has(link.hostname)) {
+    id =
+      link.pathname === "/watch"
+        ? (link.searchParams.get("v") ?? undefined)
+        : youtubePath.exec(link.pathname)?.groups?.id;
+  }
+
+  return id !== undefined && youtubeId.test(id) ? id : undefined;
+};
+
+/**
+ * Where a YouTube link starts, from its `t` or `start`, or else a `t` in its fragment, as
+ * older links write it and YouTube still honours, in whole seconds.
+ * @param link - The link.
+ * @returns The second, or nothing to start at the beginning.
+ */
+const youtubeStartOf = (link: URL): number | undefined => {
+  const groups = youtubeStart.exec(
+    link.searchParams.get("t") ??
+      link.searchParams.get("start") ??
+      new URLSearchParams(link.hash.slice(1)).get("t") ??
+      ""
+  )?.groups;
+
+  const seconds =
+    Number(groups?.hours ?? 0) * 3600 +
+    Number(groups?.minutes ?? 0) * 60 +
+    Number(groups?.seconds ?? 0);
+
+  return seconds > 0 ? seconds : undefined;
+};
+
+/** What YouTube's oEmbed answers that a Preview shows. */
+const YouTubeOEmbed = Schema.Struct({
+  author_name: Schema.optionalKey(Schema.String),
+  thumbnail_url: Schema.optionalKey(Schema.String),
+  title: Schema.String,
+});
+
+/**
+ * The Preview of a YouTube video, from what oEmbed answered.
+ * @param link - The link.
+ * @param frame - The player's frame.
+ * @param answer - What oEmbed answered.
+ * @returns The Preview: its title and channel, under its player.
+ */
+const youtubePreview = (link: URL, frame: string, answer: typeof YouTubeOEmbed.Type): Preview => {
+  const player: Types.Mutable<Player> = { _tag: "Player", frame };
+  const words: Types.Mutable<Words> = { site: "YouTube", title: answer.title };
+
+  if (answer.thumbnail_url !== undefined) {
+    player.poster = answer.thumbnail_url;
+  }
+
+  if (answer.author_name !== undefined) {
+    words.description = answer.author_name;
+  }
+
+  return { link: link.href, media: player, words };
+};
+
+/**
+ * The plan for a YouTube video: one oEmbed read, and its player framed from YouTube's
+ * cookieless host, starting where the link says. oEmbed is asked of the `watch` address,
+ * whichever form the link took, since that is the one form it answers for every video. The
+ * frame plays on its first load, since it loads only once play is pressed, and plays in
+ * place, where iOS would otherwise take it fullscreen.
+ * @param link - The link.
+ * @param id - The video's id.
+ * @returns The plan.
+ */
+const youtubePlan = (link: URL, id: string): Plan => {
+  const start = youtubeStartOf(link);
+  const frame = `https://${youtubeFrame}/embed/${id}?autoplay=1&playsinline=1${start === undefined ? "" : `&start=${start}`}`;
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+
+  return {
+    _tag: "Read",
+    address: `https://${youtubeOEmbed}/oembed?format=json&url=${encodeURIComponent(watch)}`,
+    answer: decodedAs(YouTubeOEmbed, (answer) => youtubePreview(link, frame, answer)),
+  };
+};
+
+/** YouTube, in every form a video's link takes: watch, `youtu.be`, Shorts, live and Music. */
+const youtube: Rule = {
+  frames: [youtubeFrame],
+  name: "YouTube",
+  plan: (link) => {
+    const id = youtubeIdOf(link);
+
+    return id === undefined ? undefined : youtubePlan(link, id);
+  },
+  reads: [youtubeOEmbed],
+};
+
 /** The rules, in the order they are tried. A site's own rule comes before any host's. */
-const rules: readonly Rule[] = [twimgMedia, imgurGifv, mediaExtension];
+const rules: readonly Rule[] = [twimgMedia, imgurGifv, youtube, mediaExtension];
+
+/** The hosts the rules read JSON from, which the page must be allowed to connect to. */
+export const hostsRead: readonly string[] = [...new Set(rules.flatMap((rule) => rule.reads ?? []))];
+
+/** The hosts the rules frame a player from, which the page must be allowed to frame. */
+export const hostsFramed: readonly string[] = [
+  ...new Set(rules.flatMap((rule) => rule.frames ?? [])),
+];
 
 /**
  * What to do for a link: the plan of the first rule that matches it, or else asking the
