@@ -212,7 +212,11 @@ const oembed = `https://www.youtube.com/oembed?format=json&url=${encodeURICompon
 const notFound = { code: 404, message: "NOT_FOUND", tweet: null };
 
 /** A site's answer to a read: one recorded, or a part of one. */
-type Answered = Partial<typeof recorded> | (typeof fxembed)[keyof typeof fxembed] | typeof notFound;
+type Answered =
+  | Partial<typeof recorded>
+  | (typeof fxembed)[keyof typeof fxembed]
+  | typeof notFound
+  | typeof mixedMedia;
 
 /**
  * A plan that reads, as what it reads and the Preview it makes of an answer.
@@ -314,6 +318,20 @@ const fxembed = {
   video: fxembedVideo,
 };
 
+/** A post whose media starts with one no Preview shows, then a GIF, then a photo. */
+const mixedMedia = {
+  tweet: {
+    ...fxembedText.tweet,
+    media: {
+      all: [
+        { type: "poll", url: "https://example.org/poll" },
+        { type: "gif", url: "https://video.twimg.com/tweet_video/a.mp4" },
+        { type: "photo", url: "https://pbs.twimg.com/media/b.jpg" },
+      ],
+    },
+  },
+};
+
 const jack = {
   link: "https://x.com/jack/status/20",
   words: { description: "just setting up my twttr", site: "X", title: "jack (@jack)" },
@@ -335,6 +353,10 @@ describe("X", () => {
     "https://x.com/jack/status/20/",
     "https://x.com/jack/status/20/photo/1",
     "https://x.com/jack/status/20/video/1",
+    // FxEmbed's own routes: a post with no user, and one translated into a language.
+    "https://fixupx.com/status/20",
+    "https://fxtwitter.com/jack/status/20/ja",
+    "https://fxtwitter.com/jack/status/20/photo/1/en",
   ])("reads the post %s from FxEmbed", (link) => {
     expect(read(link, fxembed.text)).toStrictEqual({
       address: "https://api.fxtwitter.com/status/20",
@@ -362,10 +384,13 @@ describe("X", () => {
     expect(planOf(link)).toStrictEqual(asked(link));
   });
 
-  it("shows a post of text alone as its author over its text", () => {
-    expect(read(jack.link, fxembed.text)).toStrictEqual({
+  it("shows a post's first photo or video, past media it does not show", () => {
+    expect(read(jack.link, mixedMedia)).toStrictEqual({
       address: "https://api.fxtwitter.com/status/20",
-      preview: jack,
+      preview: {
+        ...jack,
+        media: { _tag: "Video", src: "https://video.twimg.com/tweet_video/a.mp4" },
+      },
     });
   });
 

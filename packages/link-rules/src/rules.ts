@@ -304,10 +304,12 @@ const xHosts: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A post's own address: `/<user>/status/<id>`, or `/i/status/<id>` with no user, perhaps
- * opened at one of its photos or videos.
+ * A post's own address: `/<user>/status/<id>`, or with no user as `/i/status/<id>` or
+ * FxEmbed's `/status/<id>`, perhaps opened at one of its photos or videos, and perhaps with
+ * the language FxEmbed translates it into, which the Preview leaves untranslated.
  */
-const xPost = /^\/(?:i\/web|i|\w{1,15})\/status\/(?<id>\d{1,20})(?:\/(?:photo|video)\/\d)?\/?$/u;
+const xPost =
+  /^\/(?:(?:i\/web|i|\w{1,15})\/)?status\/(?<id>\d{1,20})(?:\/(?:photo|video)\/\d)?(?:\/[a-z]{2})?\/?$/u;
 
 /** One piece of a post's media, as FxEmbed answers it. */
 const FxEmbedMedia = Schema.Struct({
