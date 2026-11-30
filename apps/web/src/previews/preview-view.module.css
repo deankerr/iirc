@@ -76,7 +76,9 @@
   line-clamp: 2;
 }
 
+/* A description keeps its line breaks, as a plain text's first lines have them. */
 .description {
+  white-space: pre-line;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }

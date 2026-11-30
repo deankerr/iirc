@@ -284,8 +284,31 @@ const youtube: Rule = {
   reads: [youtubeOEmbed],
 };
 
+/** A post's own address on a Tumblr blog: `<blog>.tumblr.com/post/<id>`, perhaps with a slug. */
+const tumblrPost = /^\/post\/(?<id>\d+)(?:\/[^/]*)?\/?$/u;
+
+/** A blog's name, as one label of a host under `tumblr.com`. */
+const tumblrBlog = /^(?<blog>[a-z0-9-]+)\.tumblr\.com$/u;
+
+/**
+ * Tumblr: a blog's own post address answers every agent tried a JavaScript challenge, a 403,
+ * where Tumblr's main host answers the same post's tags at `www.tumblr.com/<blog>/<id>`. So
+ * the Daemon is asked to read it there.
+ */
+const tumblr: Rule = {
+  name: "Tumblr",
+  plan: (link) => {
+    const blog = tumblrBlog.exec(link.hostname)?.groups?.blog;
+    const id = tumblrPost.exec(link.pathname)?.groups?.id;
+
+    return web.has(link.protocol) && blog !== undefined && blog !== "www" && id !== undefined
+      ? { _tag: "Ask", link: `https://www.tumblr.com/${blog}/${id}` }
+      : undefined;
+  },
+};
+
 /** The rules, in the order they are tried. A site's own rule comes before any host's. */
-const rules: readonly Rule[] = [twimgMedia, imgurGifv, youtube, mediaExtension];
+const rules: readonly Rule[] = [twimgMedia, imgurGifv, youtube, tumblr, mediaExtension];
 
 /** The hosts the rules read JSON from, which the page must be allowed to connect to. */
 export const hostsRead: readonly string[] = [...new Set(rules.flatMap((rule) => rule.reads ?? []))];
