@@ -10,6 +10,7 @@ export {
   CredentialsGroup,
   DaemonApi,
   HealthGroup,
+  LinksGroup,
   NetworksGroup,
   NewsGroup,
   OptionsGroup,
@@ -58,6 +59,8 @@ export {
 } from "./errors.ts";
 
 export { Unwell, Well } from "./health.ts";
+
+export { LinkRead } from "./links.ts";
 
 export {
   Activity,
