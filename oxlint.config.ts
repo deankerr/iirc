@@ -124,6 +124,7 @@ const throughPorts =
   "The Runtime reaches the world through its ports, time through Effect's Clock, and randomness through Effect's Random.";
 
 const toNothing = ours([], "`@iirc/protocol` depends on no other package of ours.");
+const toNoOther = ours([], "`@iirc/link-rules` depends on no other package of ours.");
 const toProtocol = ours(["@iirc/protocol/*"], "`@iirc/client` depends only on `@iirc/protocol`.");
 
 const outboxToProtocol = ours(
@@ -218,8 +219,8 @@ const apiTypesOnly: Pattern = {
 };
 
 const webToApi = ours(
-  ["@iirc/api", "@iirc/frontend/*"],
-  "The web frontend reaches the Daemon only through `@iirc/api`, as every Frontend does, and its core through `@iirc/frontend`."
+  ["@iirc/api", "@iirc/frontend/*", "@iirc/link-rules", "@iirc/protocol/links"],
+  "The web frontend reaches the Daemon only through `@iirc/api`, as every Frontend does, its core through `@iirc/frontend`, and a link's Preview through `@iirc/link-rules`, with a Message's links from `@iirc/protocol/links`."
 );
 
 const tests = ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"];
@@ -242,6 +243,7 @@ const coreFence: OxlintOverride[] = [
     "no-restricted-imports": imports(production),
   })),
   ...layer(["packages/protocol/src/**"], coreRules(toNothing)),
+  ...layer(["packages/link-rules/src/**"], coreRules(toNoOther)),
   ...layer(["packages/client/src/**"], coreRules(toProtocol)),
   ...layer(["packages/outbox/src/**"], coreRules(outboxToProtocol)),
   ...layer(["packages/timelines/src/**"], (production) =>

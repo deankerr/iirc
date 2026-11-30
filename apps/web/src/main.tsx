@@ -27,7 +27,6 @@ import { uiSync } from "./options/ui.ts";
 import { uploadsSync } from "./options/uploads.ts";
 import { watchBack } from "./page/back.ts";
 import { watchPage } from "./page/watch.ts";
-import { previewsSync } from "./previews/atoms.ts";
 import { marking } from "./reading/atoms.ts";
 import { check } from "./sign-in/atoms.ts";
 import { watchTheme } from "./theme/atoms.ts";
@@ -63,9 +62,6 @@ registry.mount(completer);
 registry.mount(emojiLoader);
 
 registry.mount(chantypesSync);
-
-// The Previews of the Messages shown, asked for and followed while `ui.previews` asks.
-registry.mount(previewsSync);
 
 // What was typed under a draft goes to its Timeline once the draft shows it.
 registry.mount(draftsCarried);

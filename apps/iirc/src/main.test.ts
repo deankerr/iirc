@@ -165,7 +165,7 @@ const startDaemon = async (directory: string, ...args: readonly string[]) =>
  * @returns The `Content-Security-Policy`.
  */
 const policy = (frameSrc: string) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; frame-src ${frameSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src ${frameSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 
 const defaults = [
   "https://www.youtube-nocookie.com",
@@ -375,7 +375,7 @@ describe("iirc", () => {
         authorized: [200, "[]"],
         deep: { body: indexHtml, cache: "no-cache", status: 200, type: "text/html; charset=utf-8" },
         headers: {
-          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://open.spotify.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          csp: "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://w.soundcloud.com https://bandcamp.com https://open.spotify.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
           nosniff: "nosniff",
           referrer: "no-referrer",
         },
@@ -397,6 +397,40 @@ describe("iirc", () => {
         traversals: Array.from({ length: 5 }, () => ({ leaked: false, status: "404" })),
         unauthorized: [401, '{"_tag":"Unauthorized"}'],
       });
+    });
+
+    it("lets a Preview's image and video load from any https host, and neither over http", async () => {
+      const directory = dataDir();
+      const { base, child } = await startDaemon(directory, `--web=${webDir()}`);
+      const response = await fetch(base, navigate);
+      const served = response.headers.get("content-security-policy") ?? "";
+
+      child.kill("SIGTERM");
+      await child.exited;
+
+      // The sources a directive lists, or `default-src`'s where it lists none, as a browser
+      // falls back to it.
+      const directives = new Map(
+        served.split("; ").map((directive) => {
+          const [name = "", ...sources] = directive.split(" ");
+
+          return [name, sources] as const;
+        })
+      );
+
+      const loads = (directive: string, link: string) => {
+        const sources = directives.get(directive) ?? directives.get("default-src") ?? [];
+        const { origin, protocol } = new URL(link);
+
+        return sources.includes(protocol) || (sources.includes("'self'") && origin === base);
+      };
+
+      expect({
+        httpImage: loads("img-src", "http://cdn.example.org/cat.png"),
+        httpVideo: loads("media-src", "http://cdn.example.org/clip.mp4"),
+        httpsImage: loads("img-src", "https://cdn.example.org/cat.png"),
+        httpsVideo: loads("media-src", "https://cdn.example.org/clip.mp4"),
+      }).toStrictEqual({ httpImage: false, httpVideo: false, httpsImage: true, httpsVideo: true });
     });
 
     describe("frame-src", () => {

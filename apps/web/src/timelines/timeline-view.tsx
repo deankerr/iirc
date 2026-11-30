@@ -21,7 +21,6 @@ import { flushSync } from "react-dom";
 import { LookupCard } from "../lookup/lookup-card.tsx";
 import { activityShown, leadingShown, lineShown, sizeShown, spacingShown } from "../options/ui.ts";
 import { movedEvent } from "../panes/atoms.ts";
-import { PreviewScrollerProvider } from "../previews/media/near-view.ts";
 import { leaveTarget } from "../search/atoms.ts";
 import { TailView } from "../tail/tail-view.tsx";
 import { Button } from "../ui/button.tsx";
@@ -330,9 +329,7 @@ const Lines = ({
 
   const scroller = useRef<HTMLDivElement>(null);
 
-  // The scroller as state too, so the Previews in its rows, which watch against it, find it
-  // once it is in the page, and how tall its view is, which sets how many rows are drawn.
-  const [scrollerElement, setScrollerElement] = useState<HTMLDivElement | null>(null);
+  // How tall the scroller's view is, which sets how many rows are drawn.
   const [viewHeight, setViewHeight] = useState(0);
   // Whether the log is too narrow for columns, as it was last laid out.
   const [narrow, setNarrow] = useState(false);
@@ -345,7 +342,6 @@ const Lines = ({
 
   const attach = useCallback((element: HTMLDivElement | null) => {
     scroller.current = element;
-    setScrollerElement(element);
   }, []);
 
   const leave = useAtomSet(leaveTarget);
@@ -458,8 +454,8 @@ const Lines = ({
     estimateSize: () => estimated,
     getItemKey: (index) => rows[index]?.key ?? index,
     getScrollElement: () => scroller.current,
-    // A screen of rows beyond the view each way, as a row is at least a line tall, for the
-    // Previews of rows a screen away to be asked for and loaded; never fewer than 24.
+    // A screen of rows beyond the view each way, as a row is at least a line tall, so the
+    // Previews of rows a screen away are worked out and loaded; never fewer than 24.
     overscan: Math.max(24, Math.ceil(viewHeight / Math.ceil(size * leading))),
     paddingEnd: roomUnder(size, spacing),
     // Its corrections, as rows above the view are measured, are the view's own scrolls.
@@ -975,26 +971,24 @@ const Lines = ({
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
       >
-        <PreviewScrollerProvider value={scrollerElement}>
-          <div className={styles.rows} style={{ height: total }}>
-            {items.map((item) => {
-              const row = rows[item.index];
+        <div className={styles.rows} style={{ height: total }}>
+          {items.map((item) => {
+            const row = rows[item.index];
 
-              return row === undefined ? null : (
-                <div
-                  className={row.key === target ? `${styles.row} ${styles.target}` : styles.row}
-                  data-index={item.index}
-                  data-target={row.key === target ? "" : undefined}
-                  key={item.key}
-                  ref={virtualizer.measureElement}
-                  style={{ transform: `translateY(${item.start}px)` }}
-                >
-                  <ShownRow row={row} timeline={timeline} />
-                </div>
-              );
-            })}
-          </div>
-        </PreviewScrollerProvider>
+            return row === undefined ? null : (
+              <div
+                className={row.key === target ? `${styles.row} ${styles.target}` : styles.row}
+                data-index={item.index}
+                data-target={row.key === target ? "" : undefined}
+                key={item.key}
+                ref={virtualizer.measureElement}
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                <ShownRow row={row} timeline={timeline} />
+              </div>
+            );
+          })}
+        </div>
       </div>
       <ColumnsLeast ref={least} />
       {drawn === "columns" ? <NickEdge onHeld={setNickDragged} /> : null}

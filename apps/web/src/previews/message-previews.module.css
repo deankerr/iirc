@@ -1,8 +1,8 @@
 /*
  * A Message's Previews: under its text, in the text's column, with room above and below, as
- * wide as its text may run, each a card stacked under the last, far enough apart that two
- * cards never read as one. Nothing in it scrolls sideways. Its media is as tall as
- * `--preview-media-height` at most, which the view sets from the option.
+ * wide as its text may run, each stacked under the last, far enough apart that two never
+ * read as one. Nothing in it scrolls sideways. A Message none of whose links has a Preview
+ * takes no room for them.
  */
 .previews {
   display: flex;
@@ -19,141 +19,17 @@
   white-space: normal;
 }
 
+.previews:not(:has(> .row)) {
+  display: none;
+}
+
 /*
- * One Preview, never wider than a card is. 34em of the Previews' own text is about seventy
- * characters, the far end of a comfortable line to read a description in. In a narrower
- * Pane it is the Pane's width.
+ * One Preview, never wider than 34em of its own text, about seventy characters, the far end
+ * of a comfortable line to read a description in. In a narrower Pane it is the Pane's width.
  */
 .row {
   min-width: 0;
   max-width: min(34em, 100%);
-}
-
-/* A row whose card draws nothing, as a link that is itself media that failed, takes no room. */
-.row:empty {
-  display: none;
-}
-
-/* While pending: a collapsed card's surface, pulsing, standing where the card will be. */
-.pending {
-  height: calc(3lh + 2 * var(--space-2));
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pending {
-    animation: none;
-  }
-}
-
-/* What a screen reader says of a placeholder, not drawn. */
-.unseen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* A failure is one line, cut to it, whose whole reason a hover says. */
-.failed {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/*
- * A failure in a Timeline that waits for a press: its one line, and a quiet word after it
- * that says a press tries the link again, which takes the accent while hovered.
- */
-.retry {
-  display: flex;
-  gap: 0.6em;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: default;
-}
-
-.again {
-  flex: none;
-  color: var(--color-muted);
-}
-
-.retry[data-hovered] .again {
-  color: var(--color-accent);
-}
-
-.retry[data-focus-visible] {
-  outline: var(--border-width) solid var(--color-focus);
-  outline-offset: var(--border-width);
-}
-
-/*
- * The toggle after a link that may be previewed: a bare caret in the Message's text, which
- * opens or closes the Preview under the Message. Closed it is quiet and open it is the
- * text's colour, and either takes the accent while hovered. Its box is the caret's, centred,
- * so the focus ring sits evenly around it, far enough from its link that the ring clears the
- * link's last letter. Nothing follows it but the text's own space, which is pressed through
- * a box of its own that reaches over it and moves no ring.
- */
-.toggle {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  margin-inline-start: 0.25em;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--color-muted);
-  font: inherit;
-  line-height: inherit;
-  vertical-align: middle;
-  cursor: default;
-}
-
-.toggle::after {
-  position: absolute;
-  inset-block: 0;
-  inset-inline: 0 -0.3em;
-  content: "";
-}
-
-.toggle[aria-expanded="true"] {
-  color: var(--color-text);
-}
-
-/* A link with no Preview: its toggle stays quiet and closed, and a hover says why. */
-.toggle[data-failed] {
-  color: var(--color-muted);
-  opacity: 0.5;
-}
-
-.toggle[data-hovered] {
-  color: var(--color-accent);
-}
-
-.toggle[data-focus-visible] {
-  outline: var(--border-width) solid var(--color-focus);
-  outline-offset: var(--border-width);
 }
 
 /*
@@ -163,13 +39,4 @@
  */
 :global([data-line]) .previews {
   max-width: 100%;
-}
-
-/* On a touch screen, the toggle is wide enough to press without catching its link. */
-@media (pointer: coarse) {
-  .toggle {
-    min-width: 2.2em;
-    margin-inline-start: 0.4em;
-    padding-block: 0.2em;
-  }
 }

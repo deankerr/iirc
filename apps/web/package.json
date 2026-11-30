@@ -21,6 +21,8 @@
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@iirc/api": "workspace:*",
     "@iirc/frontend": "workspace:*",
+    "@iirc/link-rules": "workspace:*",
+    "@iirc/protocol": "workspace:*",
     "@tanstack/react-virtual": "3.14.26",
     "effect": "catalog:",
     "gemoji": "8.1.0",
