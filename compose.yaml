@@ -1,5 +1,5 @@
 # iirc in a container: the Daemon with the web frontend built in, on 127.0.0.1:7667.
-# apps/iirc/README.md says how to make the first key, start, and upgrade. It holds no secret:
+# README.md says how to make the first key, start, and upgrade. It holds no secret:
 # the API keys and Credentials live in the data directory.
 services:
   iirc:

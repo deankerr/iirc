@@ -417,7 +417,9 @@ export interface TimelineStoreService {
   ) => Effect.Effect<readonly Item[], TimelineStoreFailed>;
   /**
    * The Messages whose text holds the search's text, folded, newest first, with its
-   * filters, up to its limit, after the item it names.
+   * filters, up to its limit, after the item it names. Pages fitted together give each
+   * Message once unless a merge happened between them, which can move an item past where a
+   * page ended, so it is given again: a reader restarts its search when it sees a merge.
    */
   readonly search: (search: Search) => Effect.Effect<readonly Item[], TimelineStoreFailed>;
   /**

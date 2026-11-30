@@ -1,6 +1,5 @@
 /**
- * The production adapter of the Preview cache port, on SQLite. See the README for the file's
- * layout, its settings, and why a file it cannot use is made again.
+ * The production adapter of the Preview cache port, on SQLite.
  *
  * @packageDocumentation
  */

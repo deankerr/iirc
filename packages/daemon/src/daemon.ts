@@ -89,7 +89,9 @@ export const defaultListen: Listen = { host: "127.0.0.1", port: 7667 };
 /**
  * How long serving waits for requests in flight once asked to stop. By then the Runtime
  * has stopped and every stream still being read has ended, so this only covers reads and
- * a stream whose reader has stopped reading, which are cut.
+ * a stream whose reader has stopped reading. It does not bound the stop: once it passes,
+ * Effect's Bun server still waits in its finalizer for Bun's graceful stop, with no limit,
+ * so a client that holds a request open can hold up shutdown.
  */
 const gracefulShutdownTimeout = Duration.millis(500);
 

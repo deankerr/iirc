@@ -1,5 +1,5 @@
 /**
- * The Owner's options beyond `ui`, under the roots `away`, `store`, `uploads`, and
+ * The Owner's options beyond `ui`, under the roots `away`, `storage`, `uploads`, and
  * `previews`: when Self is marked away by itself, where Uploads' bytes are kept, how Uploads
  * are served, and how many bytes Previews' images may take (ADR 0013, ADR 0016). They are
  * the Owner's rather than a device's, so no device overrides them. Each field is named in full, such as
@@ -251,7 +251,7 @@ export const OwnerOptions = Schema.Struct({
   ),
   "storage.s3.bucket": Schema.optionalKey(
     BucketName.annotate({
-      description: "The S3 bucket that stores uploads and preview images.",
+      description: "The S3 bucket that stores uploads and preview images. It must already exist.",
     })
   ),
   "storage.s3.endpoint": Schema.optionalKey(

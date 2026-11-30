@@ -151,7 +151,13 @@ export class JournalVersionMismatch extends Schema.TaggedError<
 
 /** What a Journal adapter provides. */
 export interface JournalService {
-  /** Records durably, then gives the Entry's sequence. Appends are numbered in the order they complete. */
+  /**
+   * Records durably, then gives the Entry's sequence. Appends are numbered in the order they
+   * complete. An append is whole or absent, and settled when it returns: one interrupted or
+   * failed is either kept, and read like any other, or never appears. No law can check this,
+   * so an adapter whose write can go on after interruption makes the append uninterruptible,
+   * or waits for the write to settle.
+   */
   readonly append: (record: JournalRecord) => Effect.Effect<Sequence, JournalFailed>;
   /** The Entries after a position, in order, up to the end as it stood when reading began. */
   readonly read: (from: Position) => Stream.Stream<Entry, JournalFailed>;

@@ -34,15 +34,15 @@ New web logic goes in its feature's folder in `apps/web`, with its views and tes
 
 # Docs
 
-`GLOSSARY.md`, `VISION.md`, and `docs/adr/` are sources of truth. A package's README is its interface: read it before changing the package, and keep it true in the same commit.
+`GLOSSARY.md`, `VISION.md`, and `docs/adr/` are sources of truth. A package has no README: its code, doc comments, and tests describe it, and prose that restates them goes stale and grows rules of its own.
 
-- **Say a thing once,** in the document that owns it. The root `README.md` is the one index.
+- **Write down only what the code cannot show:** a measurement, a quirk of a runtime or a site, a reason. Put it in a comment beside the code it explains, or in an ADR when it is a decision.
+- **Say a thing once,** in the place that owns it. The root `README.md` is the one index, and holds what someone running iirc needs.
 - **No links between documents.** Name a path in backticks. An ADR may link another ADR, and is named only where a choice would surprise.
 - **`GLOSSARY.md` and `VISION.md` point at nothing,** and nothing else explains them. Settle a term in `GLOSSARY.md` before using it elsewhere.
-- **Describe what is; rewrite, don't append.** Exact types live in `src/`, an edge case in a test named for it, a reason in a comment by the code or in an ADR.
+- **Describe what is; rewrite, don't append.** Exact types live in `src/`, and an edge case in a test named for it.
 - **An ADR states a decision and its reason,** may lead the code, and lists nothing the code lists: no commands, flags, or counts.
-- **A README bullet is one behaviour a caller can rely on,** in a sentence or two.
-- **"Not yet"** names, once and in the package that would do it, what a caller would otherwise assume. Intended work is an issue.
+- **Intended work is an issue,** never a list kept in the repository.
 
 # Copy
 

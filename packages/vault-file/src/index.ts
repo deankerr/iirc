@@ -1,6 +1,5 @@
 /**
- * The production adapter of the Vault port: Credentials held in one JSON file. See the
- * package README for the format, the permissions, and what it deliberately does not do.
+ * The production adapter of the Vault port: Credentials held in one JSON file.
  *
  * @packageDocumentation
  */

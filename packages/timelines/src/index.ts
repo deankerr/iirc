@@ -1,6 +1,6 @@
 /**
  * Timelines as a pure fold over News: each step in, the changes a Timeline store applies
- * out. `README.md` beside `src` is the written interface.
+ * out.
  *
  * @packageDocumentation
  */

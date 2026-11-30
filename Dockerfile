@@ -1,4 +1,4 @@
-# iirc as an image: the Daemon with the web frontend built in, as apps/iirc/README.md says.
+# iirc as an image: the Daemon with the web frontend built in.
 # Built from a checkout and never published: docker compose build, or docker build -t iirc .
 
 # The Bun that package.json pins, which compiles the executable as build:iirc does.
