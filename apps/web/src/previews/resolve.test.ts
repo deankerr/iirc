@@ -193,7 +193,7 @@ describe(resolve, () => {
     expect(preview).toStrictEqual({ link: article, words: { title: "Example" } });
   });
 
-  it("shows a page that states only an image as that image", async () => {
+  it("titles a page that states only an image by its host, over the image", async () => {
     const { preview } = await resolved(
       article,
       daemonReads({ ...page, description: null, site: null, title: null })
@@ -202,6 +202,20 @@ describe(resolve, () => {
     expect(preview).toStrictEqual({
       link: article,
       media: { _tag: "Image", animated: false, src: "https://example.org/cover.jpg" },
+      words: { title: "example.org" },
+    });
+  });
+
+  it("shows a page's GIF as an image that moves, so reduced motion holds it", async () => {
+    const { preview } = await resolved(
+      article,
+      daemonReads({ ...page, image: { link: "https://example.org/cover.gif", size: null } })
+    );
+
+    expect(preview?.media).toStrictEqual({
+      _tag: "Image",
+      animated: true,
+      src: "https://example.org/cover.gif",
     });
   });
 

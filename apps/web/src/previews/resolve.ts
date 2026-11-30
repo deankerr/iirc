@@ -100,27 +100,48 @@ const wordsOf = (title: string, description: string | null, site: string | null)
 };
 
 /**
- * The Preview of a page. Its words take its site's name, or else its host, as their title
- * where it states none, and its image is shown only from an address the page may load it
- * from.
+ * Whether an image moves, as the link rules tell from its address, since nothing reads its
+ * bytes.
+ * @param image - The image's address.
+ * @returns Whether it moves.
+ */
+const moves = (image: URL): boolean => {
+  const plan = planOf(image.href);
+
+  return (
+    plan._tag === "Show" && plan.preview.media?._tag === "Image" && plan.preview.media.animated
+  );
+};
+
+/**
+ * The Preview of a page: its words, under its image where it names one the page may load.
+ * Its words take its site's name, or else its host, as their title where it states none.
  * @param read - What the Daemon read of it.
- * @returns The Preview, or none.
+ * @returns The Preview, or none when it says nothing that can be shown.
  */
 const pageOf = (read: Extract<LinkRead, { readonly kind: "page" }>): Option.Option<Preview> => {
   const image = read.image === null ? undefined : secure(read.image.link);
 
-  const media: Media | undefined =
-    image === undefined ? undefined : { _tag: "Image", animated: false, src: image.href };
-
-  if (read.title === null && read.description === null && read.site === null) {
-    return media === undefined ? Option.none() : Option.some({ link: read.link, media });
+  if (
+    image === undefined &&
+    read.title === null &&
+    read.description === null &&
+    read.site === null
+  ) {
+    return Option.none();
   }
 
   const title = read.title ?? read.site ?? parse(read.link)?.hostname ?? read.link;
   const words = wordsOf(title, read.description, read.site);
 
   return Option.some(
-    media === undefined ? { link: read.link, words } : { link: read.link, media, words }
+    image === undefined
+      ? { link: read.link, words }
+      : {
+          link: read.link,
+          media: { _tag: "Image", animated: moves(image), src: image.href },
+          words,
+        }
   );
 };
 

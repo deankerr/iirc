@@ -76,9 +76,9 @@
   line-clamp: 2;
 }
 
-/* A description keeps its line breaks, as a plain text's first lines have them. */
+/* A description keeps its line breaks and indents, as a plain text's first lines have them. */
 .description {
-  white-space: pre-line;
+  white-space: pre-wrap;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
