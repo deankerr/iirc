@@ -1,8 +1,9 @@
 /**
  * One Preview of every shape, for the view's tests and the development page, so each can be
  * looked at without a live site: words alone, each kind of media alone, words with each
- * kind, a long title, no description, and a tall image and a wide one. Images are drawn
- * here, and a video or a sound names a host that never answers, so its box is drawn empty.
+ * kind, a plain text's first lines, a long title, no description, and a tall image and a
+ * wide one. Images are drawn here, and a video or a sound names a host that never answers,
+ * so its box is drawn empty.
  *
  * @packageDocumentation
  */
@@ -103,6 +104,18 @@ export const fixtures: readonly { readonly name: string; readonly preview: Previ
       link: "https://example.org/watch?v=1",
       media: { _tag: "Player", frame: "https://player.invalid/embed/1", poster },
       words: { site: "Example", title: "A video's title" },
+    },
+  },
+  {
+    name: "a plain text",
+    preview: {
+      link: "https://paste.example.org/raw/build.log",
+      words: {
+        description:
+          "$ bun run build\nbundling 412 modules\nwrote dist/index.js (88 KB)\ndone in 1.2s",
+        site: "paste.example.org",
+        title: "build.log",
+      },
     },
   },
   {

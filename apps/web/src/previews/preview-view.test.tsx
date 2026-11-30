@@ -67,6 +67,35 @@ describe(PreviewView, () => {
     }
   );
 
+  it("draws a page's words as text alone, whatever markup they hold", async () => {
+    const markup = '<img src="https://evil.example/x" onerror="alert(1)"><b>bold</b> &amp;';
+
+    const container = await drawn(
+      <PreviewView
+        preview={{
+          link: "https://example.org/page",
+          words: { description: markup, site: `<i>site</i>`, title: `<script>x()</script>` },
+        }}
+      />
+    );
+
+    const words = container.querySelector("[data-words] > div:not([data-media])");
+
+    expect({
+      elements: [...(words?.querySelectorAll("*") ?? [])].map((element) => element.tagName),
+      text: [...(words?.children ?? [])].map((child) =>
+        [...child.childNodes].map((node) => [node.nodeType, node.textContent])
+      ),
+    }).toStrictEqual({
+      elements: ["SPAN", "SPAN", "SPAN"],
+      text: [
+        [[Node.TEXT_NODE, "<script>x()</script>"]],
+        [[Node.TEXT_NODE, markup]],
+        [[Node.TEXT_NODE, "<i>site</i>"]],
+      ],
+    });
+  });
+
   it("loads an image lazily, video and sound for their metadata alone, and each with no referrer", async () => {
     const image = await drawn(<PreviewView preview={fixture("an image alone")} />);
     const video = await drawn(<PreviewView preview={fixture("a video alone")} />);

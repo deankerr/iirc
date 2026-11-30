@@ -152,6 +152,33 @@ describe(planOf, () => {
   ])("asks the Daemon for %s", (link) => {
     expect(planOf(link)).toStrictEqual(asked(link));
   });
+
+  it.each([
+    [
+      "https://mono-red-menace.tumblr.com/post/804859924490452992",
+      "https://www.tumblr.com/mono-red-menace/804859924490452992",
+    ],
+    [
+      "http://ccgscans.tumblr.com/post/123/a-slug?source=share#notes",
+      "https://www.tumblr.com/ccgscans/123",
+    ],
+  ])("asks the Daemon for the Tumblr post %s at Tumblr's main host", (link, at) => {
+    expect(planOf(link)).toStrictEqual(asked(at));
+  });
+
+  it.each([
+    "https://www.tumblr.com/post/1",
+    "https://www.tumblr.com/mono-red-menace/804859924490452992",
+    "https://staff.tumblr.com/",
+    "https://staff.tumblr.com/tagged/post",
+    "https://staff.tumblr.com/post/notanumber",
+    "https://a.b.tumblr.com/post/1",
+    "https://staff.tumblr.com.example.org/post/1",
+    "https://staff.nottumblr.com/post/1",
+    "ftp://staff.tumblr.com/post/1",
+  ])("asks the Daemon for %s as it is, as no Tumblr post", (link) => {
+    expect(planOf(link)).toStrictEqual(asked(link));
+  });
 });
 
 /**
