@@ -220,6 +220,40 @@ describe("a page", () => {
     )
   );
 
+  it.effect("gives an image the size stated beside it, and the first base", () =>
+    reading(
+      {
+        "example.com/": html(
+          `<base href="https://first.example/"><base href="https://second.example/">
+<meta property="og:image" content="a.png">
+<meta property="og:image" content="b.png">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="600">`
+        ),
+      },
+      (read) =>
+        Effect.gen(function* () {
+          expect(yield* read("https://example.com/")).toMatchObject({
+            image: { link: "https://first.example/a.png", size: null },
+          });
+        })
+    )
+  );
+
+  it.effect("takes no title from a drawing", () =>
+    reading(
+      {
+        "example.com/": html(
+          `<svg><title>Settings</title></svg><meta property="og:description" content="Words">`
+        ),
+      },
+      (read) =>
+        Effect.gen(function* () {
+          expect(yield* read("https://example.com/")).toMatchObject({ title: null });
+        })
+    )
+  );
+
   it.effect("that says nothing of itself is nothing", () =>
     reading({ "example.com/": html("<p>hello</p>") }, (read) =>
       Effect.gen(function* () {
@@ -259,6 +293,24 @@ describe("media", () => {
             pulled: false,
           });
         })
+    );
+  });
+
+  it.effect("closes its connection once read, after a redirect too", () => {
+    const signals: AbortSignal[] = [];
+
+    const clip: Site = (signal) => {
+      signals.push(signal);
+
+      return new Response(new ReadableStream(), { headers: { "content-type": "video/mp4" } });
+    };
+
+    return reading({ "example.com/clip": clip, "example.com/short": redirect("/clip") }, (read) =>
+      Effect.gen(function* () {
+        yield* Effect.forEach(["https://example.com/clip", "https://example.com/short"], read);
+
+        expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, true]);
+      })
     );
   });
 });

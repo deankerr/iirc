@@ -206,9 +206,10 @@ const isMedia = (type: string): type is keyof typeof mediaKinds => Object.hasOwn
 export const makeLinkReader = Effect.fn(function* (options: LinkReaderOptions) {
   const dns = yield* Dns.Dns;
 
+  // Scoped under the redirects, so every hop's connection closes with the read.
   const client = guarded(dns, options).pipe(
-    HttpClient.followRedirects(limits.redirects),
-    HttpClient.withScope
+    HttpClient.withScope,
+    HttpClient.followRedirects(limits.redirects)
   );
 
   const turns = yield* Semaphore.make(limits.reads);

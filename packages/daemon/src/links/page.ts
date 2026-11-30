@@ -138,6 +138,41 @@ const pixels = (text: string | undefined) => {
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 };
 
+/** One `og:image` and the properties that follow it. */
+interface OgImage {
+  url?: string;
+  secure?: string;
+  width?: string;
+  height?: string;
+}
+
+/**
+ * Adds an `og:image` property to the image it belongs to: `og:image` starts one, as does an
+ * `og:image:url` after an image that has its address, and the rest are the last image's.
+ * @param images - The images so far.
+ * @param name - The property.
+ * @param value - Its value.
+ */
+const ogImage = (images: OgImage[], name: string, value: string) => {
+  const last = images.at(-1);
+  const starts = name === "og:image" || (name === "og:image:url" && last?.url !== undefined);
+  const image = starts || last === undefined ? {} : last;
+
+  if (image !== last) {
+    images.push(image);
+  }
+
+  if (name === "og:image" || name === "og:image:url") {
+    image.url ??= value;
+  } else if (name === "og:image:secure_url") {
+    image.secure ??= value;
+  } else if (name === "og:image:width") {
+    image.width ??= value;
+  } else if (name === "og:image:height") {
+    image.height ??= value;
+  }
+};
+
 /**
  * What a page says of itself in its title and its Open Graph and Twitter card tags, entities
  * decoded, which `HTMLRewriter` leaves as written.
@@ -152,9 +187,12 @@ export const readPage = async (
   link: string
 ): Promise<PageWords | undefined> => {
   const meta = new Map<string, string>();
+  // Each `og:image` starts an image, and the properties after it are that image's.
+  const images: OgImage[] = [];
   let title: string | undefined;
-  let titles = 0;
-  let base = link;
+  let titling: "before" | "in" | "after" = "before";
+  let drawings = 0;
+  let base: string | undefined;
 
   await new HTMLRewriter()
     .on("meta", {
@@ -162,25 +200,50 @@ export const readPage = async (
         const key = (tag.getAttribute("property") ?? tag.getAttribute("name"))?.trim();
         const content = tag.getAttribute("content");
 
-        if (key !== undefined && key !== "" && content !== null && !meta.has(key.toLowerCase())) {
-          meta.set(key.toLowerCase(), decodeHTMLAttribute(content));
+        if (key === undefined || key === "" || content === null) {
+          return;
+        }
+
+        const name = key.toLowerCase();
+        const value = decodeHTMLAttribute(content);
+
+        if (name.startsWith("og:image")) {
+          ogImage(images, name, value);
+        } else if (!meta.has(name)) {
+          meta.set(name, value);
         }
       },
     })
-    // Only the first `<title>`: one inside an SVG names the drawing, not the page.
+    // A `<title>` inside an SVG names the drawing, not the page.
+    .on("svg", {
+      element: (svg) => {
+        if (!svg.selfClosing) {
+          drawings += 1;
+          svg.onEndTag(() => {
+            drawings -= 1;
+          });
+        }
+      },
+    })
     .on("title", {
-      element: () => {
-        titles += 1;
+      element: (tag) => {
+        if (titling === "before" && drawings === 0) {
+          titling = "in";
+          tag.onEndTag(() => {
+            titling = "after";
+          });
+        }
       },
       text: (chunk) => {
-        if (titles === 1) {
+        if (titling === "in") {
           title = (title ?? "") + chunk.text;
         }
       },
     })
+    // Only the first `<base href>` counts, as in a browser.
     .on("base[href]", {
       element: (tag) => {
-        base = httpAddress(decodeHTMLAttribute(tag.getAttribute("href") ?? ""), link) ?? base;
+        base ??= httpAddress(decodeHTMLAttribute(tag.getAttribute("href") ?? ""), link);
       },
     })
     .transform(new Response(decode(bytes, type, await metaEncoding(bytes))))
@@ -189,13 +252,16 @@ export const readPage = async (
   const first = (...keys: string[]) =>
     keys.map((key) => meta.get(key)?.trim()).find((value) => value !== undefined && value !== "");
 
+  const relative = base ?? link;
+  const og = images.find((each) => httpAddress(each.secure ?? each.url, relative) !== undefined);
+
   const image = httpAddress(
-    first("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"),
-    base
+    og === undefined ? first("twitter:image", "twitter:image:src") : (og.secure ?? og.url),
+    relative
   );
 
-  const width = pixels(first("og:image:width"));
-  const height = pixels(first("og:image:height"));
+  const width = pixels(og?.width);
+  const height = pixels(og?.height);
 
   const words: PageWords = {
     description: tidy(
