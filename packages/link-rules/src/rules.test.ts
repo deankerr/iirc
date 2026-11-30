@@ -211,7 +211,8 @@ const zoo = (link: string, frame: string) => ({
   },
 });
 
-const embed = "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?autoplay=1";
+// `playsinline` keeps iOS from taking the video out of the Timeline to play it fullscreen.
+const embed = "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?autoplay=1&playsinline=1";
 
 describe("YouTube", () => {
   it.each([
@@ -230,6 +231,8 @@ describe("YouTube", () => {
     ["https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1h2m3s", `${embed}&start=3723`],
     ["https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1m", `${embed}&start=60`],
     ["https://www.youtube.com/watch?v=jNQXAC9IVRw&start=90", `${embed}&start=90`],
+    ["https://www.youtube.com/watch?v=jNQXAC9IVRw#t=30", `${embed}&start=30`],
+    ["https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1m#t=30", `${embed}&start=60`],
     // A start time that is none starts at the beginning.
     ["https://youtu.be/jNQXAC9IVRw?t=0", embed],
     ["https://youtu.be/jNQXAC9IVRw?t=soon", embed],

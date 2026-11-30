@@ -78,7 +78,8 @@ describe(resolve, () => {
         link: "https://youtu.be/jNQXAC9IVRw?t=42",
         media: {
           _tag: "Player",
-          frame: "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?autoplay=1&start=42",
+          frame:
+            "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?autoplay=1&playsinline=1&start=42",
           poster: "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
         },
         words: { description: "jawed", site: "YouTube", title: "Me at the zoo" },

@@ -200,13 +200,17 @@ const youtubeIdOf = (link: URL): string | undefined => {
 };
 
 /**
- * Where a YouTube link starts, from its `t` or `start`, in whole seconds.
+ * Where a YouTube link starts, from its `t` or `start`, or else a `t` in its fragment, as
+ * older links write it and YouTube still honours, in whole seconds.
  * @param link - The link.
  * @returns The second, or nothing to start at the beginning.
  */
 const youtubeStartOf = (link: URL): number | undefined => {
   const groups = youtubeStart.exec(
-    link.searchParams.get("t") ?? link.searchParams.get("start") ?? ""
+    link.searchParams.get("t") ??
+      link.searchParams.get("start") ??
+      new URLSearchParams(link.hash.slice(1)).get("t") ??
+      ""
   )?.groups;
 
   const seconds =
@@ -250,14 +254,15 @@ const youtubePreview = (link: URL, frame: string, answer: typeof YouTubeOEmbed.T
  * The plan for a YouTube video: one oEmbed read, and its player framed from YouTube's
  * cookieless host, starting where the link says. oEmbed is asked of the `watch` address,
  * whichever form the link took, since that is the one form it answers for every video. The
- * frame plays on its first load, since it loads only once play is pressed.
+ * frame plays on its first load, since it loads only once play is pressed, and plays in
+ * place, where iOS would otherwise take it fullscreen.
  * @param link - The link.
  * @param id - The video's id.
  * @returns The plan.
  */
 const youtubePlan = (link: URL, id: string): Plan => {
   const start = youtubeStartOf(link);
-  const frame = `https://${youtubeFrame}/embed/${id}?autoplay=1${start === undefined ? "" : `&start=${start}`}`;
+  const frame = `https://${youtubeFrame}/embed/${id}?autoplay=1&playsinline=1${start === undefined ? "" : `&start=${start}`}`;
   const watch = `https://www.youtube.com/watch?v=${id}`;
 
   return {
