@@ -41,6 +41,8 @@ type Players = Effect.Success<UiConfiguration["Service"]["inForce"]>["options"][
  * What the page may load, and from where: its own origin only, and no inline script or
  * style, never framed by another page, and framing only the Owner's player hosts. A `blob:`
  * image is one the page made itself, as the composer previews a file it is about to upload.
+ * A Preview's image, video or sound loads straight from its host, so images and media come
+ * from any `https` host too, and never over `http`.
  *
  * The one directive that depends on the Owner is `frame-src`. A player is a frame of
  * another site, so the page may frame exactly the hosts `ui.previews.players` lists, over
@@ -60,7 +62,8 @@ const contentSecurityPolicy = (players: Players) =>
     "script-src 'self'",
     "style-src 'self'",
     "connect-src 'self'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' https:",
     "font-src 'self'",
     `frame-src ${players.length === 0 ? "'none'" : players.map((host) => `https://${host}`).join(" ")}`,
     "frame-ancestors 'none'",

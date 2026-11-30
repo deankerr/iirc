@@ -28,7 +28,7 @@ A test earns its place by catching a regression no other test catches, one a Fro
 
 # Determinism
 
-`@iirc/protocol`, `client`, `outbox`, `timelines`, and `frontend` are pure: no clock, randomness, locale, time zone, environment, or I/O, and their state is plain data (primitives, arrays, plain objects, `Map`, `Set`). The Runtime reaches the world only through its ports, time only through Effect's `Clock`, and randomness only through Effect's `Random`.
+`@iirc/protocol`, `client`, `outbox`, `timelines`, `link-rules`, and `frontend` are pure: no clock, randomness, locale, time zone, environment, or I/O, and their state is plain data (primitives, arrays, plain objects, `Map`, `Set`). The Runtime reaches the world only through its ports, time only through Effect's `Clock`, and randomness only through Effect's `Random`.
 
 New web logic goes in its feature's folder in `apps/web`, with its views and tests, and nothing new goes into `frontend`.
 

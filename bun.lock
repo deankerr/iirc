@@ -52,6 +52,8 @@
         "@fontsource/ibm-plex-mono": "5.3.0",
         "@iirc/api": "workspace:*",
         "@iirc/frontend": "workspace:*",
+        "@iirc/link-rules": "workspace:*",
+        "@iirc/protocol": "workspace:*",
         "@tanstack/react-virtual": "3.14.26",
         "effect": "catalog:",
         "gemoji": "8.1.0",
@@ -183,6 +185,16 @@
       "version": "0.0.0",
       "dependencies": {
         "@iirc/link-fetch": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "vitest": "catalog:",
+      },
+    },
+    "packages/link-rules": {
+      "name": "@iirc/link-rules",
+      "version": "0.0.0",
+      "dependencies": {
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -440,6 +452,8 @@
     "@iirc/link-fetch": ["@iirc/link-fetch@workspace:packages/link-fetch"],
 
     "@iirc/link-fetch-bun": ["@iirc/link-fetch-bun@workspace:packages/link-fetch-bun"],
+
+    "@iirc/link-rules": ["@iirc/link-rules@workspace:packages/link-rules"],
 
     "@iirc/outbox": ["@iirc/outbox@workspace:packages/outbox"],
 
