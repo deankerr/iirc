@@ -524,10 +524,18 @@ export class PreviewsGroup extends HttpApiGroup.make("previews")
 
 /**
  * Links: the Daemon reads one, when asked, and answers what it found there. The answer
- * carries cache headers, so a browser asks again only once it expires.
+ * carries cache headers, so a browser asks again only once it expires. Since a read reaches an
+ * address the caller picks, a sign-in counts only from the Daemon's own origin, as for a
+ * request that changes something.
  */
 export class LinksGroup extends HttpApiGroup.make("links")
-  .add(HttpApiEndpoint.get("read", "/links/read", { query: LinkReadQuery, success: LinkRead }))
+  .add(
+    HttpApiEndpoint.get("read", "/links/read", {
+      error: CrossOrigin,
+      query: LinkReadQuery,
+      success: LinkRead,
+    })
+  )
   .middleware(Authorization) {}
 
 /**

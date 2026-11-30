@@ -147,10 +147,10 @@ interface OgImage {
 }
 
 /**
- * Adds an `og:image` property to the image it belongs to. `og:image` starts one, unless the
- * last has no address yet, as when its `secure_url` came first. `og:image:url` names the same
- * address as `og:image`, so it starts none, and the rest are the last image's. A blank value
- * says nothing.
+ * Adds an `og:image` property to the image it belongs to. A root, `og:image` or its alias
+ * `og:image:url`, starts one when it names another address than the last image's, so a root
+ * repeated by its alias, or one after a `secure_url` that came first, stays with that image.
+ * The rest are the last image's. A blank value says nothing.
  * @param images - The images so far.
  * @param name - The property.
  * @param value - Its value.
@@ -161,13 +161,18 @@ const ogImage = (images: OgImage[], name: string, value: string) => {
   }
 
   const last = images.at(-1);
-  const image = last === undefined || (name === "og:image" && last.url !== undefined) ? {} : last;
+  const root = name === "og:image" || name === "og:image:url";
+
+  const starts =
+    last === undefined || (root && last.url !== undefined && last.url.trim() !== value.trim());
+
+  const image = starts ? {} : last;
 
   if (image !== last) {
     images.push(image);
   }
 
-  if (name === "og:image" || name === "og:image:url") {
+  if (root) {
     image.url ??= value;
   } else if (name === "og:image:secure_url") {
     image.secure ??= value;

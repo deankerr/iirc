@@ -1551,23 +1551,41 @@ const links = HttpApiBuilder.group(
   "links",
   Effect.fn(function* (handlers) {
     const reader = yield* LinkReader;
+    const keys = yield* ApiKeys;
 
-    return handlers.handle("read", ({ query }) =>
-      reader
-        .read(query.link)
-        .pipe(
-          Effect.tap((read) =>
-            HttpEffect.appendPreResponseHandler((_, response) =>
-              Effect.succeed(
-                HttpServerResponse.setHeader(
-                  response,
-                  "cache-control",
-                  `private, max-age=${Duration.toSeconds(keptFor(read))}`
-                )
+    // A read makes the Daemon reach an address the caller picks, so a browser's sign-in, which
+    // a sibling origin on the same site also sends, counts only from the Daemon's own origin,
+    // although the read is a `GET`. A key is taken from anywhere, as on every route. The key is
+    // checked again, since a sign-in is tried after a key that fails.
+    const fromKeyOrOwnOrigin = (request: HttpServerRequest.HttpServerRequest) => {
+      const bearer = /^Bearer (?<key>.+)$/u.exec(request.headers.authorization ?? "")?.groups?.key;
+
+      return bearer === undefined
+        ? requireOwnOrigin(request)
+        : keys
+            .verify(Redacted.make(bearer))
+            .pipe(
+              Effect.flatMap((held) =>
+                Option.isSome(held) ? Effect.void : requireOwnOrigin(request)
+              )
+            );
+    };
+
+    return handlers.handle("read", ({ query, request }) =>
+      fromKeyOrOwnOrigin(request).pipe(
+        Effect.andThen(reader.read(query.link)),
+        Effect.tap((read) =>
+          HttpEffect.appendPreResponseHandler((_, response) =>
+            Effect.succeed(
+              HttpServerResponse.setHeader(
+                response,
+                "cache-control",
+                `private, max-age=${Duration.toSeconds(keptFor(read))}`
               )
             )
           )
         )
+      )
     );
   })
 );

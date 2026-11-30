@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Authorization, DaemonApi } from "@iirc/api";
+import { Authorization, DaemonApi, signInCookie } from "@iirc/api";
 import type { LinkRead } from "@iirc/api";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpClientRequest, HttpServer } from "effect/http";
@@ -37,16 +37,41 @@ const handlers = LinksHandlers.pipe(
       Layer.succeed(SignIns)({
         end: () => Effect.succeedNone,
         start: () => Effect.die("unused"),
-        verify: () => Effect.succeedNone,
+        verify: (presented) =>
+          Effect.succeed(
+            Redacted.value(presented) === "sign-in" ? Option.some("test") : Option.none()
+          ),
       })
     )
   )
 );
 
-const presenting = (key: string | undefined) =>
-  HttpApiMiddleware.layerClient(Authorization, ({ next, request }) =>
-    next(key === undefined ? request : HttpClientRequest.bearerToken(request, key))
-  );
+/** How a request is signed in: a key, a browser's sign-in from an origin, or not at all. */
+type Presented =
+  | { readonly key: string }
+  | {
+      readonly signIn: string;
+      readonly site: "same-origin" | "same-site";
+      readonly key?: string;
+    }
+  | undefined;
+
+const presenting = (presented: Presented) =>
+  HttpApiMiddleware.layerClient(Authorization, ({ next, request }) => {
+    if (presented === undefined) {
+      return next(request);
+    }
+
+    return next(
+      "signIn" in presented
+        ? HttpClientRequest.setHeaders(request, {
+            cookie: `${signInCookie}=${presented.signIn}`,
+            "sec-fetch-site": presented.site,
+            ...(presented.key !== undefined && { authorization: `Bearer ${presented.key}` }),
+          })
+        : HttpClientRequest.bearerToken(request, presented.key)
+    );
+  });
 
 const read = (link: string) =>
   Effect.gen(function* () {
@@ -60,6 +85,20 @@ const read = (link: string) =>
     return { answer, cache: response.headers["cache-control"] };
   });
 
+/**
+ * Reads a link as one caller, and tells how it went.
+ * @param presented - How the caller is signed in.
+ * @returns The kind of answer, or the error's tag.
+ */
+const outcome = (presented: Presented) =>
+  read("https://example.com/").pipe(
+    Effect.match({
+      onFailure: (error) => error._tag,
+      onSuccess: ({ answer }) => answer.kind,
+    }),
+    Effect.provide(presenting(presented))
+  );
+
 describe("GET /links/read", () => {
   it.effect("answers the read, kept by the browser as long as the reader keeps it", () =>
     Effect.gen(function* () {
@@ -69,20 +108,41 @@ describe("GET /links/read", () => {
         { answer: page, cache: "private, max-age=3600" },
         { answer: { kind: "nothing" }, cache: "private, max-age=300" },
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(handlers, HttpServer.layerServices, presenting("key"))))
+    }).pipe(
+      Effect.provide(Layer.mergeAll(handlers, HttpServer.layerServices, presenting({ key: "key" })))
+    )
   );
 
   it.effect("refuses a request that is not signed in", () =>
     Effect.gen(function* () {
-      const refusals = yield* Effect.forEach([undefined, "wrong"], (key) =>
+      const refusals = yield* Effect.forEach([undefined, { key: "wrong" }], (presented) =>
         read(page.link).pipe(
           Effect.flip,
           Effect.map((error) => error._tag),
-          Effect.provide(presenting(key))
+          Effect.provide(presenting(presented))
         )
       );
 
       expect(refusals).toStrictEqual(["Unauthorized", "Unauthorized"]);
     }).pipe(Effect.provide(Layer.merge(handlers, HttpServer.layerServices)))
+  );
+
+  it.effect(
+    "takes a browser's sign-in only from the Daemon's own origin, and a key from anywhere",
+    () =>
+      Effect.gen(function* () {
+        const outcomes = yield* Effect.forEach(
+          // oxlint-disable-next-line unicorn/no-array-method-this-argument -- `Effect.forEach` takes the list first and has no `thisArg`.
+          [
+            { key: "key" },
+            { signIn: "sign-in", site: "same-origin" },
+            { signIn: "sign-in", site: "same-site" },
+            { key: "wrong", signIn: "sign-in", site: "same-site" },
+          ] as const,
+          (each) => outcome(each)
+        );
+
+        expect(outcomes).toStrictEqual(["page", "page", "CrossOrigin", "CrossOrigin"]);
+      }).pipe(Effect.provide(Layer.merge(handlers, HttpServer.layerServices)))
   );
 });

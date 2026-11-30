@@ -274,6 +274,22 @@ describe("a page", () => {
     );
   });
 
+  it.effect("gives each of several images named by og:image:url its own size", () =>
+    reading(
+      {
+        "example.com/": html(
+          `<meta property="og:image:url" content="/a.png"><meta property="og:image:url" content="/b.png"><meta property="og:image:width" content="800"><meta property="og:image:height" content="600">`
+        ),
+      },
+      (read) =>
+        Effect.gen(function* () {
+          expect(yield* read("https://example.com/")).toMatchObject({
+            image: { link: "https://example.com/a.png", size: null },
+          });
+        })
+    )
+  );
+
   it.effect("keeps to the page's own address when its first base is no address", () =>
     reading(
       {
