@@ -327,7 +327,7 @@ const authorization = Layer.effect(
 
           return yield* Effect.provideService(handler, Caller, { key: found.value.name });
         }),
-      signIn: (handler, { credential }) =>
+      signIn: (handler, { credential, group }) =>
         Effect.gen(function* () {
           const found = yield* signIns.verify(credential);
 
@@ -337,7 +337,12 @@ const authorization = Layer.effect(
 
           const request = yield* HttpServerRequest.HttpServerRequest;
 
-          if (!safeMethods.has(request.method) && !fromOwnOrigin(request)) {
+          // A link read makes the Daemon reach an address the caller picks, so it is held to
+          // the Daemon's own origin although it is a `GET`, since a sibling origin on the same
+          // site also sends the cookie.
+          const guarded = !safeMethods.has(request.method) || group.identifier === "links";
+
+          if (guarded && !fromOwnOrigin(request)) {
             return yield* new CrossOrigin();
           }
 
@@ -1551,41 +1556,23 @@ const links = HttpApiBuilder.group(
   "links",
   Effect.fn(function* (handlers) {
     const reader = yield* LinkReader;
-    const keys = yield* ApiKeys;
 
-    // A read makes the Daemon reach an address the caller picks, so a browser's sign-in, which
-    // a sibling origin on the same site also sends, counts only from the Daemon's own origin,
-    // although the read is a `GET`. A key is taken from anywhere, as on every route. The key is
-    // checked again, since a sign-in is tried after a key that fails.
-    const fromKeyOrOwnOrigin = (request: HttpServerRequest.HttpServerRequest) => {
-      const bearer = /^Bearer (?<key>.+)$/u.exec(request.headers.authorization ?? "")?.groups?.key;
-
-      return bearer === undefined
-        ? requireOwnOrigin(request)
-        : keys
-            .verify(Redacted.make(bearer))
-            .pipe(
-              Effect.flatMap((held) =>
-                Option.isSome(held) ? Effect.void : requireOwnOrigin(request)
-              )
-            );
-    };
-
-    return handlers.handle("read", ({ query, request }) =>
-      fromKeyOrOwnOrigin(request).pipe(
-        Effect.andThen(reader.read(query.link)),
-        Effect.tap((read) =>
-          HttpEffect.appendPreResponseHandler((_, response) =>
-            Effect.succeed(
-              HttpServerResponse.setHeader(
-                response,
-                "cache-control",
-                `private, max-age=${Duration.toSeconds(keptFor(read))}`
+    return handlers.handle("read", ({ query }) =>
+      reader
+        .read(query.link)
+        .pipe(
+          Effect.tap((read) =>
+            HttpEffect.appendPreResponseHandler((_, response) =>
+              Effect.succeed(
+                HttpServerResponse.setHeader(
+                  response,
+                  "cache-control",
+                  `private, max-age=${Duration.toSeconds(keptFor(read))}`
+                )
               )
             )
           )
         )
-      )
     );
   })
 );

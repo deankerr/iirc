@@ -138,11 +138,12 @@ describe("GET /links/read", () => {
             { signIn: "sign-in", site: "same-origin" },
             { signIn: "sign-in", site: "same-site" },
             { key: "wrong", signIn: "sign-in", site: "same-site" },
+            { key: "key", signIn: "sign-in", site: "same-site" },
           ] as const,
           (each) => outcome(each)
         );
 
-        expect(outcomes).toStrictEqual(["page", "page", "CrossOrigin", "CrossOrigin"]);
+        expect(outcomes).toStrictEqual(["page", "page", "CrossOrigin", "CrossOrigin", "page"]);
       }).pipe(Effect.provide(Layer.merge(handlers, HttpServer.layerServices)))
   );
 });

@@ -531,7 +531,6 @@ export class PreviewsGroup extends HttpApiGroup.make("previews")
 export class LinksGroup extends HttpApiGroup.make("links")
   .add(
     HttpApiEndpoint.get("read", "/links/read", {
-      error: CrossOrigin,
       query: LinkReadQuery,
       success: LinkRead,
     })
