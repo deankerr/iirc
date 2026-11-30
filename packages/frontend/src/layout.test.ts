@@ -250,20 +250,6 @@ const rounded = (layout: Layout<View>): Layout<View> => {
 const same = (view: View): View => view;
 
 /**
- * How many Panes a change adds: one for a split, none taken for a close of the last.
- * @param change - The change.
- * @param closes - Whether it closes a Pane.
- * @returns How many more Panes there are after it.
- */
-const paneDelta = (change: LayoutChange<View>, closes: boolean): number => {
-  if (change._tag === "Split") {
-    return 1;
-  }
-
-  return closes ? -1 : 0;
-};
-
-/**
  * The focused Pane's share of the Split it is in, or all of it for one Pane.
  * @param layout - The layout.
  * @returns The share.
@@ -343,26 +329,23 @@ describe("the pane layout", () => {
     );
   });
 
-  // Quarantined: seed -1893555310 finds a split that makes no pane after a resize to
-  // subnormal ratios. https://github.com/deankerr/iirc/issues/411
-  // oxlint-disable-next-line vitest/no-disabled-tests
-  it.skip("never closes the last pane, and closes one otherwise, keeping every other view", () => {
+  it("never closes the last pane, and closes one otherwise, keeping every other view", () => {
     fc.assert(
       fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
         play(steps, (before, change, after) => {
           const panes = panesOf(before.root).length;
           const closed = focusedPane(before).view;
           const closes = change._tag === "Close" && panes > 1;
+          const opens = change._tag === "Split" && after !== before;
 
           expect({
             panes: panesOf(after.root).length - panes,
             views: viewsOf(after),
           }).toStrictEqual({
-            panes: paneDelta(change, closes),
-            views:
-              change._tag === "Split"
-                ? [...viewsOf(before), change.view].toSorted((left, right) => left - right)
-                : viewsOf(before).filter((one) => !closes || one !== closed),
+            panes: Number(opens) - Number(closes),
+            views: opens
+              ? [...viewsOf(before), change.view].toSorted((left, right) => left - right)
+              : viewsOf(before).filter((one) => !closes || one !== closed),
           });
         });
       })
@@ -372,9 +355,11 @@ describe("the pane layout", () => {
   it("gives the focus to the pane a split makes", () => {
     fc.assert(
       fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
-        play(steps, (_, change, after) => {
-          expect(change._tag === "Split" ? focusedPane(after).view : "not split").toBe(
-            change._tag === "Split" ? change.view : "not split"
+        play(steps, (before, change, after) => {
+          const opened = change._tag === "Split" && after !== before;
+          const expectedFocus = opened ? change.view : focusedPane(before).view;
+          expect(change._tag === "Split" ? focusedPane(after).view : expectedFocus).toBe(
+            expectedFocus
           );
         });
       })
@@ -508,6 +493,20 @@ describe("the pane layout", () => {
       tiny: [0.5, 0.5],
       zero: [0.5, 0.5],
     });
+  });
+
+  it("rejects subnormal resize weights without preventing the next split", () => {
+    const layout = reduceLayout(single(0), { _tag: "Split", axis: "Horizontal", view: 1 });
+
+    const resized = reduceLayout(layout, {
+      _tag: "Resize",
+      ratios: [50 * Number.MIN_VALUE, Number.MIN_VALUE],
+      split: "s1",
+    });
+
+    expect(resized).toBe(layout);
+    const split = reduceLayout(resized, { _tag: "Split", axis: "Horizontal", view: 2 });
+    expect(viewsOf(split)).toStrictEqual([0, 1, 2]);
   });
 
   it("joins a split along its parent's axis into its parent, sharing its share", () => {

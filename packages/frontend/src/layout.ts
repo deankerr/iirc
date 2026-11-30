@@ -488,7 +488,8 @@ const withRatios = <V>(layout: Layout<V>, split: string, ratios: readonly number
 const resized = <V>(layout: Layout<V>, split: string, ratios: readonly number[]): Layout<V> => {
   const sum = ratios.reduce((total, ratio) => total + ratio, 0);
 
-  return ratios.every((ratio) => ratio / sum >= leastShare)
+  // Subnormal totals have too little precision to express shares from a drag.
+  return sum >= 2 ** -1022 && ratios.every((ratio) => ratio / sum >= leastShare)
     ? withRatios(layout, split, ratios)
     : layout;
 };
