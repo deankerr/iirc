@@ -2,6 +2,14 @@
 
 @GLOSSARY.md @VISION.md
 
+# Effect and Bun
+
+When adding anything new, search Effect for each piece before writing it, then Bun. Effect's standard library reaches well past effects: predicates, orderings, collections, strings, durations, dates, parsing, caching, retries, concurrency, resources, HTTP, DNS, addresses. Use it in the web app as freely as in the Daemon, and a module Effect marks unstable as readily as any other.
+
+- **Effect:** `node_modules/.bun/node_modules/effect/` is the reference, since the web describes other versions. `AGENTS.md` is its guide, `ai-docs/src/index.md` indexes its worked examples, and `src/` holds one file per module.
+- **Bun:** `node_modules/.bun/node_modules/bun-types/docs/runtime/bun-apis.mdx` indexes its APIs, each with a page under `docs/`.
+- **Where one of them has it and falls short,** say why beside the code that replaces it.
+
 # Tests
 
 The brief says what to run. By hand, run `bun --bun vitest related <files> --run`; the full suite belongs to the push, since two at once starve each other.
@@ -13,13 +21,16 @@ A test earns its place by catching a regression no other test catches, one a Fro
 - **Test a decision where it is made:** the pure package has a row per branch; the layers above show it is wired in.
 - **Assert what a caller sees,** not private state, internal call order, or wording nothing depends on.
 - **Harden against a Network or a fetched page,** not the Owner's input.
-- **Load must not change a result.** Wait for a condition, not a duration; hold the clock where time matters; compare two cases rather than bound one; show nothing happened by what happened next. A timeout only catches a hang.
+- **Load must not change a result.** Wait for a condition, not a duration; compare two cases rather than bound one; show nothing happened by what happened next. A timeout only catches a hang.
+- **Hold the clock and stand in for the network.** Write an Effect test with `@effect/vitest`: `it.effect` runs on `TestClock`, so a timeout or an expiry is one `TestClock.adjust`. `FetchHttpClient.Fetch` or `HttpClient.make` stands in for a site, `Dns.layerStatic` for name resolution, and `HttpApiTest` for a listening server. What only a real socket can show belongs to `bun run e2e`.
 - **Print nothing.** Delete a test with what it tested.
 - **Quarantine a flaky test,** end-to-end too: fix it, or skip it with a comment linking its `bug` issue. Never rerun until it passes.
 
 # Determinism
 
 `@iirc/protocol`, `client`, `outbox`, `timelines`, and `frontend` are pure: no clock, randomness, locale, time zone, environment, or I/O, and their state is plain data (primitives, arrays, plain objects, `Map`, `Set`). The Runtime reaches the world only through its ports, time only through Effect's `Clock`, and randomness only through Effect's `Random`.
+
+New web logic goes in its feature's folder in `apps/web`, with its views and tests, and nothing new goes into `frontend`.
 
 # Docs
 

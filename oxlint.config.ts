@@ -34,8 +34,10 @@ const testKit: Pattern = {
   message: "Production code never imports a test kit.",
 };
 
+// `@effect/vitest` is a test kit, not an adapter. A negation lifts it out of every pattern, so
+// production code is kept from it by name, in `testKitByName`.
 const adapters: Pattern = {
-  group: ["bun", "bun:*", "node:*", "@effect/*", "effect/unstable/*"],
+  group: ["bun", "bun:*", "node:*", "@effect/*", "!@effect/vitest", "effect/unstable/*"],
   message: "Adapters live in their own packages, and the core and Runtime reach none of them.",
 };
 
@@ -50,15 +52,23 @@ const pure = "The core is pure: time arrives on inputs, and effects leave as out
 // What runs, reads time or randomness, or reaches out, from the `effect` barrel or by subpath.
 const effectful = ["Clock", "Console", "DateTime", "Effect", "FileSystem", "Random"];
 
+const testKitByName = { message: testKit.message, name: "@effect/vitest" };
+
 const imports = (production: boolean, ...patterns: readonly Pattern[]): Imports => [
   "error",
-  { patterns: [outOfPackage, ...patterns, ...(production ? [testKit] : [])] },
+  {
+    paths: production ? [testKitByName] : [],
+    patterns: [outOfPackage, ...patterns, ...(production ? [testKit] : [])],
+  },
 ];
 
 const coreImports = (production: boolean, ...patterns: readonly Pattern[]): Imports => [
   "error",
   {
-    paths: [{ importNames: effectful, message: pure, name: "effect" }],
+    paths: [
+      { importNames: effectful, message: pure, name: "effect" },
+      ...(production ? [testKitByName] : []),
+    ],
     patterns: [
       outOfPackage,
       adapters,
@@ -304,9 +314,32 @@ const reactRules: OxlintOverride = {
   ...(react.rules && { rules: react.rules }),
 };
 
+// The Vitest preset, taught that `@effect/vitest`'s test blocks are tests. The preset sets the
+// rule in an override of its own, which one of ours would not replace.
+const vitestWithEffect = {
+  ...vitest,
+  overrides: (vitest.overrides ?? []).map((override) => ({
+    ...override,
+    rules: {
+      ...override.rules,
+      "vitest/no-standalone-expect": [
+        "error",
+        {
+          additionalTestBlockFunctions: [
+            "it.effect",
+            "it.live",
+            "it.effect.each",
+            "it.effect.prop",
+          ],
+        },
+      ],
+    } satisfies DummyRuleMap,
+  })),
+};
+
 export default defineConfig({
   ...(core.env && { env: core.env }),
-  extends: [core, antiSlop, jsPlugins, vitest, effect],
+  extends: [core, antiSlop, jsPlugins, vitestWithEffect, effect],
   ignorePatterns: core.ignorePatterns ?? [],
   jsPlugins: jsPlugins.jsPlugins,
   options: { typeAware: true, typeCheck: true },
