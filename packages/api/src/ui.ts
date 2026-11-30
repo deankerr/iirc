@@ -567,124 +567,35 @@ export const TailShown = Schema.Literals(["debug", "info", "warning", "error"]).
 export type TailShown = typeof TailShown.Type;
 
 /**
- * Whether the Daemon previews the links in Messages: `off`; `text`, a page's title,
- * description, and site, with no image or media fetched; or `on`, which adds a page's
- * image, or a link's own image, kept in the store when a bucket is set. The Daemon
- * fetches each link itself, never the browser, so it is shared only: no device turns
- * fetching on for itself.
+ * Whether links in Messages show their Previews: `off` or `on`. A device may choose its
+ * own, since each device fetches what it shows, and a Timeline's own choice in
+ * `ui.previews.conversations` comes before either.
  */
-export const PreviewsShown = Schema.Literals(["off", "text", "on"]).annotate({
-  ...sharedOnly,
+export const PreviewsShown = Schema.Literals(["off", "on"]).annotate({
   default: "off",
   description:
-    "Whether links in messages are previewed: off, text for a page's title, description, and site, or on, which adds images, kept in storage when a bucket is set. The daemon fetches each link, never the browser. Every device shares it.",
+    "Whether links in messages show previews: off or on. A conversation's own choice in ui.previews.conversations comes first.",
 });
 
 /** The decoded form of {@link PreviewsShown}. */
 export type PreviewsShown = typeof PreviewsShown.Type;
 
 /**
- * Whether an animated image in a Preview plays on its own, which it otherwise does only
- * once pressed. It is a device's own to choose, since a device draws it, and one set to
- * reduce motion keeps animated images still whatever this says.
- */
-export const PreviewsAnimate = Schema.Boolean.annotate({
-  default: true,
-  description:
-    "Whether an animated image in a preview plays on its own. Off, it shows its first frame until you press it. A device set to reduce motion keeps it still either way.",
-});
-
-/** The decoded form of {@link PreviewsAnimate}. */
-export type PreviewsAnimate = typeof PreviewsAnimate.Type;
-
-/**
- * Whether a Message's Previews start open, each drawn as its card under the Message, or
- * closed, drawing nothing until the toggle after its link opens it. A closed Preview is not
- * asked for, so under `closed` nothing is fetched until the Owner opens one. A Direct
- * Message with no mode of its own starts closed whatever this says. A device chooses its
- * own.
- */
-export const PreviewsStart = Schema.Literals(["open", "closed"]).annotate({
-  default: "open",
-  description:
-    "Whether previews start open, each shown under its message, or closed until you open it with the toggle after its link. A closed preview is not fetched. A direct message with no setting of its own starts closed.",
-});
-
-/** The decoded form of {@link PreviewsStart}. */
-export type PreviewsStart = typeof PreviewsStart.Type;
-
-/**
- * How tall a Preview's image, video, poster, or player is drawn at most: `small`, 160
- * pixels; `medium`, 260; or `large`, 400. A device chooses its own.
- */
-export const PreviewsMediaHeight = Schema.Literals(["small", "medium", "large"]).annotate({
-  default: "medium",
-  description:
-    "The maximum height of a preview's image, video, or player: small, 160 pixels; medium, 260; or large, 400.",
-});
-
-/** The decoded form of {@link PreviewsMediaHeight}. */
-export type PreviewsMediaHeight = typeof PreviewsMediaHeight.Type;
-
-/**
- * Each Timeline's own choice of whether the Daemon previews its links, by its id, over
- * `ui.previews`: `off`, `text`, or `on`. A Timeline it does not name follows
+ * Each Timeline's own choice of whether its links show Previews, by its id, over
+ * `ui.previews` on every device: `off` or `on`. A Timeline it does not name follows
  * `ui.previews`, and an entry for a Timeline that no longer exists does nothing. A Direct
- * Message's Timeline named here as `text` or `on` is fetched without waiting for a
- * press. It is set whole, like any option, and shared only, as `ui.previews` is.
+ * Message follows it as any Timeline does. It is set whole, like any option, and shared
+ * only, so a conversation chosen on one device is chosen on all.
  */
-export const PreviewsByTimeline = Schema.Record(
-  TimelineId,
-  Schema.Literals(["off", "text", "on"])
-).annotate({
+export const PreviewsByTimeline = Schema.Record(TimelineId, PreviewsShown).annotate({
   ...sharedOnly,
   default: {},
   description:
-    "Each conversation's own choice in place of ui.previews, by its id: off, text, or on. A conversation not listed follows ui.previews, and a direct message set to text or on is previewed without a press. /previews off|text|on|default sets it for the current conversation. Every device shares it.",
+    "Each conversation's own choice in place of ui.previews, by its id: off or on. A conversation not listed follows ui.previews. /previews off|on|default sets it for the current conversation. Every device shares it.",
 });
 
 /** The decoded form of {@link PreviewsByTimeline}. */
 export type PreviewsByTimeline = typeof PreviewsByTimeline.Type;
-
-/**
- * A host a player may play from: a DNS name of two labels or more, in lower case, with no
- * port, as the URL parser writes a link's host. A player's address matches it only when its
- * host is exactly this, so no other host under it, and no name that contains it, plays.
- */
-export const PlayerHost = Schema.String.check(
-  Schema.isPattern(
-    /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/u,
-    { message: "must be a lowercase host name, such as player.vimeo.com, with no port" }
-  )
-).annotate({ identifier: "PlayerHost" });
-
-/** The decoded form of {@link PlayerHost}. */
-export type PlayerHost = typeof PlayerHost.Type;
-
-/**
- * The hosts a link's player may play from, each matched exactly. A page whose `og:video` or
- * `twitter:player` names a host not listed is a page Preview, with its image. A YouTube
- * player is always read as `www.youtube-nocookie.com`, whatever YouTube host it names. The
- * defaults are the hosts YouTube, Vimeo, SoundCloud, Bandcamp, Spotify and Twitch name in
- * their tags. It decides which third parties a page may load, so it is shared only: no
- * device adds a host for itself.
- */
-export const PreviewsPlayers = Schema.Array(PlayerHost).annotate({
-  ...sharedOnly,
-  default: [
-    "www.youtube-nocookie.com",
-    "player.vimeo.com",
-    "w.soundcloud.com",
-    "bandcamp.com",
-    "open.spotify.com",
-    "player.twitch.tv",
-  ],
-  description:
-    "The hosts a link's player may load from, each matched exactly. A player from any other host shows as a page preview instead. YouTube players always load from www.youtube-nocookie.com. Every device shares it, and a change reaches the web app the next time it loads.",
-});
-
-/** The decoded form of {@link PreviewsPlayers}. */
-export type PreviewsPlayers = typeof PreviewsPlayers.Type;
 
 /**
  * How a line of a Timeline is laid out: `columns`, the time and the nick each in a column
@@ -890,11 +801,7 @@ export const UiOptions = Schema.Struct({
   logs: TailShown,
   "members.width": MembersWidth,
   previews: PreviewsShown,
-  "previews.animate": PreviewsAnimate,
   "previews.conversations": PreviewsByTimeline,
-  "previews.mediaHeight": PreviewsMediaHeight,
-  "previews.players": PreviewsPlayers,
-  "previews.start": PreviewsStart,
   "sidebar.networks": SidebarNetworks,
   "sidebar.order": SidebarOrder,
   "sidebar.pinned": SidebarPinned,
@@ -966,29 +873,23 @@ export const uiNameKept = (name: string): UiOptionName | undefined => {
   return now._tag === "Some" ? now.value : undefined;
 };
 
+// What Previews were before they were only `off` or `on`: `text`, a page's words with no
+// media, and `links only`, its older name. Both fetched no media, so both read as `off`.
+const offBefore: ReadonlySet<Schema.Json> = new Set(["text", "links only"]);
+
 const decodeJsonRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json));
 
-// What Previews' middle mode was called before it was `text`.
-const textBefore = "links only";
-
-// What `previews.start` was before, as `previews.folded`, that starts a Preview closed.
-const closedBefore: ReadonlySet<Schema.Json> = new Set(["summary", "chip"]);
-
 /**
- * A value kept before with the words it has now: Previews journaled as `links only`, in
- * `ui.previews` or in a Timeline's own choice, are `text`, and `previews.start` kept as
- * `previews.folded` was, `summary` or `chip`, is `closed`. Any other is as it was.
+ * A value kept before with the words it has now: Previews journaled as `text` or
+ * `links only`, in `ui.previews` or in a Timeline's own choice, are `off`. Any other is as it
+ * was.
  * @param option - The option.
  * @param value - Its value, as JSON.
  * @returns The value with the words it has now.
  */
 const valueNamedNow = (option: UiOptionName, value: Schema.Json): Schema.Json => {
   if (option === "previews") {
-    return value === textBefore ? "text" : value;
-  }
-
-  if (option === "previews.start") {
-    return closedBefore.has(value) ? "closed" : value;
+    return offBefore.has(value) ? "off" : value;
   }
 
   const byTimeline = option === "previews.conversations" ? decodeJsonRecord(value) : undefined;
@@ -997,7 +898,7 @@ const valueNamedNow = (option: UiOptionName, value: Schema.Json): Schema.Json =>
     ? Object.fromEntries(
         Object.entries(byTimeline.value).map(([timeline, mode]) => [
           timeline,
-          mode === textBefore ? "text" : mode,
+          offBefore.has(mode) ? "off" : mode,
         ])
       )
     : value;

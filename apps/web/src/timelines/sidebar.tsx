@@ -42,7 +42,6 @@ import type { Activity } from "@iirc/frontend/activity";
 import { arranging } from "@iirc/frontend/arrangement";
 import type { ArrangeEdit, Pin } from "@iirc/frontend/arrangement";
 import { closeOf } from "@iirc/frontend/closing";
-import { chosenIn } from "@iirc/frontend/previews";
 import { endReason } from "@iirc/frontend/render";
 import { explain } from "@iirc/frontend/sign-in";
 import type { Attempt } from "@iirc/frontend/sign-in";
@@ -73,7 +72,7 @@ import { openOptions, openUploads } from "../options/atoms.ts";
 import { askToRemove } from "../options/removal.ts";
 import { arrangedSidebar, arrangement } from "../options/ui.ts";
 import { compact, drawerState } from "../page/drawer.ts";
-import { previewsModes } from "../previews/atoms.ts";
+import { previewsChosen } from "../previews/atoms.ts";
 import { showSearch } from "../search/atoms.ts";
 import { SignOutButton } from "../sign-in/sign-out-button.tsx";
 import { IconButton, useKeysOf } from "../ui/button.tsx";
@@ -388,7 +387,6 @@ const previewsChoices: readonly {
 }[] = [
   { id: "default", mode: undefined },
   { id: "off", mode: "off" },
-  { id: "text", mode: "text" },
   { id: "on", mode: "on" },
 ];
 
@@ -421,9 +419,9 @@ const TimelineActions = ({
   readonly onClose: () => void;
 }) => {
   const carryOut = useAtomSet(perform);
-  const modes = useAtomValue(previewsModes);
+  const choices = useAtomValue(previewsChosen);
   const close = closeOf(timeline);
-  const chosen = modes === undefined ? undefined : (chosenIn(modes, timeline.id) ?? "default");
+  const chosen = choices === undefined ? undefined : (choices[timeline.id] ?? "default");
 
   return (
     <>

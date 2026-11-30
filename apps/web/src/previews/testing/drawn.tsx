@@ -7,6 +7,7 @@
  */
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
+import type { Atom } from "effect/reactivity";
 import { act } from "react";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,10 +19,14 @@ const restores: (() => void)[] = [];
 /**
  * Draws an element in a new registry, as a page newly loaded does.
  * @param element - What to draw.
+ * @param initial - What atoms hold as it starts, such as the options read.
  * @returns Where it is drawn.
  */
-export const drawn = async (element: ReactElement): Promise<HTMLElement> => {
-  const registry = AtomRegistry.make();
+export const drawn = async (
+  element: ReactElement,
+  initial: Iterable<readonly [Atom.Atom<unknown>, unknown]> = []
+): Promise<HTMLElement> => {
+  const registry = AtomRegistry.make({ initialValues: initial });
   const container = document.createElement("div");
 
   document.body.append(container);

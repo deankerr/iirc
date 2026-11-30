@@ -98,16 +98,15 @@
 }
 
 /*
- * The one box all media but a sound stands in, of one size whatever the media's own: as
- * wide as sixteen to nine of `--preview-media-height` allows, and no wider than the room it
- * has, so its height is known before anything loads. What it holds fills it, at its own
- * proportions inside.
+ * The one box all media but a sound stands in, of one size whatever the media's own: 260
+ * pixels tall at sixteen to nine, and no wider than the room it has, so its height is known
+ * before anything loads. What it holds fills it, at its own proportions inside.
  */
 .box,
 .sound {
   position: relative;
   grid-column: 1;
-  width: calc(var(--preview-media-height, 260px) * 16 / 9);
+  width: calc(260px * 16 / 9);
   max-width: 100%;
   border-radius: var(--radius);
 }

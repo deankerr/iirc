@@ -4,32 +4,25 @@
  *
  * Media stands in a box of one size, whatever its own, so a Preview is as tall before
  * anything loads as after. Media is requested with no referrer, and a player's frame with
- * the page's origin alone, never its path. An image loads once it
- * is near the view, and a press opens it larger. An animated one waits for a press where the
- * device reduces motion or `ui.previews.animate` is off. A video or a sound asks for its
- * metadata alone until played, and a player is its poster under a play button, its frame
- * loaded only once pressed. A Preview starts collapsed where its Message says, through
- * `StartsCollapsed`, until the Owner expands it. A collapsed Preview keeps its words and
- * unmounts its media,
- * which stops whatever played.
+ * the page's origin alone, never its path. An image loads once it is near the view, and a
+ * press opens it larger. An animated one waits for a press where the device reduces motion.
+ * A video or a sound asks for its metadata alone until played, and a player is its poster
+ * under a play button, its frame loaded only once pressed. A collapsed Preview keeps its
+ * words and unmounts its media, which stops whatever played.
  *
  * @packageDocumentation
  */
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Image, Media, Player, Preview } from "@iirc/link-rules";
-import { createContext, use, useState } from "react";
+import { useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import { animateShown } from "../options/ui.ts";
 import { Icon } from "../ui/icon.tsx";
 import { collapsedIn, collapsePreview } from "./atoms.ts";
 import { Lightbox } from "./lightbox.tsx";
 import { useReducedMotion } from "./reduced-motion.ts";
 
 import styles from "./preview-view.module.css";
-
-/** Whether a Preview the Owner neither collapsed nor expanded starts collapsed where it is drawn. */
-export const StartsCollapsed = createContext(false);
 
 /**
  * What a Preview is called: its title, or else the last part of its link's path, or else
@@ -74,11 +67,10 @@ const ImageView = ({
   readonly link: string;
   readonly name: string;
 }) => {
-  const animate = useAtomValue(animateShown);
   const reducedMotion = useReducedMotion();
   const [played, setPlayed] = useState(false);
 
-  if (image.animated && (reducedMotion || !animate) && !played) {
+  if (image.animated && reducedMotion && !played) {
     return (
       <PlayButton
         label={`play ${name}`}
@@ -229,7 +221,7 @@ const MediaView = ({
  * @returns It.
  */
 export const PreviewView = ({ preview }: { readonly preview: Preview }) => {
-  const collapsed = useAtomValue(collapsedIn(preview.link)) ?? use(StartsCollapsed);
+  const collapsed = useAtomValue(collapsedIn(preview.link)) ?? false;
   const collapse = useAtomSet(collapsePreview);
   const { media, words } = preview;
   const name = nameOf(preview);

@@ -5,8 +5,8 @@
  * while the stream is followed, since the Daemon fetches on the ask. Whether a Message is
  * asked for, and what it shows, follows its Timeline's own mode: its choice in
  * `ui.previews.conversations`, or else `ui.previews`. Each Preview is open or closed, as the
- * toggle after its link leaves it, or else as `ui.previews.start` says, and a Message is
- * asked for only while one of its Previews is open, since a closed one fetches nothing. A
+ * toggle after its link leaves it, or else open, and a Message is asked for only while one
+ * of its Previews is open, since a closed one fetches nothing. A
  * link the Daemon holds for a press is fetched only once the Owner opens it. A window's
  * Messages are read for what the Daemon already holds of them, which fetches nothing, so a
  * row held is drawn whole before it is ever asked for. What each Message shows, each
@@ -22,9 +22,7 @@ import type {
   PreviewId,
   PreviewItem,
   PreviewsByTimeline,
-  PreviewsPlayers,
   PreviewsShown,
-  PreviewsStart,
   TimelineId,
   UiInForce,
 } from "@iirc/api";
@@ -212,11 +210,23 @@ export const messageKey = (timeline: TimelineId, position: Position): string =>
 export const linkKey = (key: string, index: number): string => `${key} ${index}`;
 
 /**
- * `ui.previews`, each Timeline's own choice over it, by its id, and the hosts
- * `ui.previews.players` lists now.
+ * The hosts a page's player may play from, as the Daemon lists them.
+ */
+export const playerHosts: readonly string[] = [
+  "www.youtube-nocookie.com",
+  "player.vimeo.com",
+  "w.soundcloud.com",
+  "bandcamp.com",
+  "open.spotify.com",
+  "player.twitch.tv",
+];
+
+/**
+ * `ui.previews`, each Timeline's own choice over it, by its id, and the hosts a page's
+ * player may play from.
  */
 export interface PreviewsModes {
-  readonly players: PreviewsPlayers;
+  readonly players: readonly string[];
   readonly shown: PreviewsShown;
   readonly timelines: PreviewsByTimeline;
 }
@@ -231,7 +241,7 @@ export const previewsModesOf = (shared: UiInForce | undefined): PreviewsModes | 
   shared === undefined
     ? undefined
     : {
-        players: shared.options["previews.players"],
+        players: playerHosts,
         shown: shared.options.previews,
         timelines: shared.options["previews.conversations"],
       };
@@ -277,13 +287,12 @@ export const choosing = (
 };
 
 /**
- * Whether a Frontend asks for a Timeline's Previews: under `text` or `on`, never
- * under `off`, and never before the mode is known.
+ * Whether a Frontend asks for a Timeline's Previews: under `on`, never under `off`, and
+ * never before the mode is known.
  * @param mode - The Timeline's mode.
  * @returns Whether it asks.
  */
-export const asksFor = (mode: PreviewsShown | undefined): boolean =>
-  mode === "text" || mode === "on";
+export const asksFor = (mode: PreviewsShown | undefined): boolean => mode === "on";
 
 /**
  * Whether a Frontend follows the stream of Previews: while any Timeline could ask, as
@@ -682,7 +691,10 @@ export const reducePreviews = (state: Previews, event: PreviewsEvent): Previews 
  */
 export type Toggles = ReadonlyMap<string, boolean>;
 
-/** How a view opens Previews: `ui.previews.start` on this device, and what was toggled. */
+/** Whether a Timeline's Previews start `open` or `closed`. */
+export type PreviewsStart = "open" | "closed";
+
+/** How a view opens Previews: how they start, and what was toggled. */
 export interface Opening {
   readonly start: PreviewsStart;
   readonly toggles: Toggles;
@@ -729,11 +741,11 @@ export interface MessageAt {
 
 /**
  * Whether one of a Message's Previews is open: as the Owner last toggled it, or else as its
- * Timeline starts, which is `ui.previews.start`, except where links wait for a press, in a
+ * Timeline starts, which is `open`, except where links wait for a press, in a
  * Direct Message with no mode of its own or one the Daemon said waits, which start closed.
  * @param state - The state.
  * @param modes - The modes, once read.
- * @param opening - `ui.previews.start`, and what was toggled.
+ * @param opening - How Previews start, and what was toggled.
  * @param at - The Message.
  * @param index - The link's index among its links that may be previewed.
  * @returns Whether it is open.
@@ -763,7 +775,7 @@ export const isOpen = (
  * Whether any of a Message's Previews is open.
  * @param state - The state.
  * @param modes - The modes, once read.
- * @param opening - `ui.previews.start`, and what was toggled.
+ * @param opening - How Previews start, and what was toggled.
  * @param held - The Message.
  * @returns Whether one is.
  */
@@ -786,7 +798,7 @@ const anyOpen = (
  * Message whose Previews are all closed is not asked for.
  * @param state - The state.
  * @param modes - The modes, once read.
- * @param opening - `ui.previews.start`, and what was toggled.
+ * @param opening - How Previews start, and what was toggled.
  * @returns The asks.
  */
 export const asksWanted = (
@@ -936,8 +948,8 @@ export interface PictureShown {
 export type Motion = "Still" | "Moving";
 
 /**
- * What decides whether an image moves: whether it is animated, `ui.previews.animate` on
- * this device, whether the device is set to reduce motion, and what the Owner last pressed
+ * What decides whether an image moves: whether it is animated, whether `animate` is on,
+ * whether the device is set to reduce motion, and what the Owner last pressed
  * it into, if they did.
  */
 export interface MotionAsked {
@@ -1289,10 +1301,10 @@ const mediaOf = (
  * a page again, as the Daemon answers it, so a host removed stops showing as a player at
  * once, even in a Preview answered before.
  * @param preview - The Preview, as answered.
- * @param players - The hosts `ui.previews.players` lists now.
+ * @param players - The hosts a player may play from.
  * @returns The Preview.
  */
-const listedNow = (preview: Preview, players: PreviewsPlayers): Preview => {
+const listedNow = (preview: Preview, players: readonly string[]): Preview => {
   const host = preview.player === null ? undefined : URL.parse(preview.player.link)?.hostname;
 
   return preview.player === null || (host !== undefined && players.includes(host))
@@ -1303,7 +1315,7 @@ const listedNow = (preview: Preview, players: PreviewsPlayers): Preview => {
 /**
  * A ready Preview whose link has words, a page or a file, as its card draws it: its
  * `title`, its `description`, each only when it has it, and its media, `None` for a file
- * and under `text`. A file is its file name, and its first lines when it is a text file
+ * and while Previews are not `on`. A file is its file name, and its first lines when it is a text file
  * that has some, or else its type and size. Neither the site's name nor the host it was
  * read from is drawn, since the link stands right above. `name` is what the card is called:
  * its title, or else its link.
@@ -1466,7 +1478,7 @@ const cardOf = (
  * @param address - The link as the Message holds it.
  * @param index - Which of its Message's links it is.
  * @param on - Whether Previews are `on`, as media is shown only then.
- * @param players - The hosts `ui.previews.players` lists now.
+ * @param players - The hosts a player may play from.
  * @param timeline - The Message's Timeline.
  * @param position - Its place there.
  * @returns It, or none for a ready one whose card would hold nothing.
@@ -1476,7 +1488,7 @@ const itemShown = (
   address: string,
   index: number,
   on: boolean,
-  players: PreviewsPlayers,
+  players: readonly string[],
   timeline: TimelineId,
   position: Position
 ): PreviewShown | undefined => {
@@ -1558,7 +1570,7 @@ const withoutFragment = (href: string): string => {
  * @param timeline - The Message's Timeline.
  * @param position - Its place.
  * @param content - What it holds.
- * @param players - The hosts `ui.previews.players` lists now.
+ * @param players - The hosts a player may play from.
  * @returns Its Previews, in its order.
  */
 export const previewsOf = (
@@ -1567,7 +1579,7 @@ export const previewsOf = (
   timeline: TimelineId,
   position: Position,
   content: ItemContent,
-  players: PreviewsPlayers
+  players: readonly string[]
 ): readonly PreviewShown[] => {
   const text = messageText(content);
 

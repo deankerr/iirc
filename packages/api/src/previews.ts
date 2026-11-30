@@ -115,7 +115,7 @@ export type PlayerSize = typeof PlayerSize.Type;
 
 /**
  * A page's player: the address the page names in `og:video` or `twitter:player`, an
- * `https` address whose host is one `ui.previews.players` lists, with YouTube's read as
+ * `https` address whose host is one the Daemon lets a player play from, with YouTube's read as
  * `www.youtube-nocookie.com`, and its size, or `null` when the page gave none.
  */
 export const PreviewPlayer = Schema.Struct({

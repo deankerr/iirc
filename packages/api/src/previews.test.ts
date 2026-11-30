@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { DaemonApi } from "./api.ts";
 import { PreviewsEvent } from "./previews.ts";
-import { PlayerHost, UiOptions, mutedCap, uiDefaults, uiSharedOnly } from "./ui.ts";
+import { UiOptions, mutedCap, uiDefaults, uiSharedOnly } from "./ui.ts";
 
 const id = "0123456789abcdef0123456789abcdef";
 
@@ -69,74 +69,22 @@ describe("Previews on the wire", () => {
 });
 
 describe("ui.previews", () => {
-  it("is off, text, or on, and the one option no device overrides", () => {
+  it("is off or on, off to start, which a device may override, and each conversation's own every device shares", () => {
     const options = Schema.decodeUnknownOption(UiOptions);
 
     expect({
-      sharedOnly: [...uiSharedOnly],
-      taken: ["off", "text", "on", "links only", "Text", true].map((previews) =>
+      default: uiDefaults.previews,
+      deviceOverrides: uiSharedOnly.has("previews"),
+      shared: uiSharedOnly.has("previews.conversations"),
+      taken: ["off", "on", "text", "links only", "On", true].map((previews) =>
         Option.isSome(options({ ...uiDefaults, previews }))
       ),
     }).toStrictEqual({
-      sharedOnly: [
-        "aliases",
-        "logs",
-        "previews",
-        "previews.conversations",
-        "previews.players",
-        "sidebar.networks",
-        "sidebar.order",
-        "sidebar.pinned",
-        "unread.muted",
-      ],
-      taken: [true, true, true, false, false, false],
+      default: "off",
+      deviceOverrides: false,
+      shared: true,
+      taken: [true, true, false, false, false, false],
     });
-  });
-});
-
-describe("ui.previews.players", () => {
-  it("takes host names in lower case alone, with no port, scheme, path, wildcard or space", () => {
-    const host = Schema.decodeUnknownOption(PlayerHost);
-
-    expect(
-      [
-        "player.vimeo.com",
-        "bandcamp.com",
-        "127.0.0.1",
-        "xn--bcher-kva.example",
-        "Player.Vimeo.com",
-        "player.vimeo.com:443",
-        "https://player.vimeo.com",
-        "player.vimeo.com/video",
-        "*.vimeo.com",
-        ".vimeo.com",
-        "vimeo.com.",
-        "localhost",
-        " player.vimeo.com",
-        "player..vimeo.com",
-        "-player.vimeo.com",
-        "",
-        `${"a".repeat(64)}.com`,
-      ].map((each) => Option.isSome(host(each)))
-    ).toStrictEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
   });
 });
 

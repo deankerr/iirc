@@ -264,18 +264,7 @@ describe("the contract", () => {
         logs: "info",
         "members.width": 18,
         previews: "off",
-        "previews.animate": true,
         "previews.conversations": {},
-        "previews.mediaHeight": "medium",
-        "previews.players": [
-          "www.youtube-nocookie.com",
-          "player.vimeo.com",
-          "w.soundcloud.com",
-          "bandcamp.com",
-          "open.spotify.com",
-          "player.twitch.tv",
-        ],
-        "previews.start": "open",
         "sidebar.networks": [],
         "sidebar.order": [],
         "sidebar.pinned": [],
@@ -308,11 +297,7 @@ describe("the contract", () => {
         "logs",
         "members.width",
         "previews",
-        "previews.animate",
         "previews.conversations",
-        "previews.mediaHeight",
-        "previews.players",
-        "previews.start",
         "sidebar.networks",
         "sidebar.order",
         "sidebar.pinned",
@@ -502,28 +487,25 @@ describe("the contract", () => {
     });
   });
 
-  it("reads ui.previews.start kept as summary or chip as closed, and open as open", () => {
-    expect(
-      ["open", "summary", "chip", "closed", "folded"].map((value) =>
-        uiValueKept("previews.start", value)
-      )
-    ).toStrictEqual(["open", "closed", "closed", "closed", undefined]);
-  });
-
-  it("reads Previews journaled as links only as text, in ui.previews and in each Timeline's own", () => {
+  it("reads Previews kept as text or links only as off, in ui.previews and in each Timeline's own", () => {
     const one = "00000000000002-00000000-00000000";
     const two = "00000000000003-00000000-00000000";
+    const three = "00000000000004-00000000-00000000";
 
     expect({
-      byTimeline: uiValueKept("previews.conversations", { [one]: "links only", [two]: "on" }),
+      byTimeline: uiValueKept("previews.conversations", {
+        [one]: "text",
+        [three]: "links only",
+        [two]: "on",
+      }),
       byTimelineRefused: uiValueKept("previews.conversations", { [one]: "links" }),
-      shown: ["links only", "text", "on", "links", "Links Only"].map((each) =>
+      shown: ["links only", "text", "on", "off", "links", "Text"].map((each) =>
         uiValueKept("previews", each)
       ),
     }).toStrictEqual({
-      byTimeline: { [one]: "text", [two]: "on" },
+      byTimeline: { [one]: "off", [three]: "off", [two]: "on" },
       byTimelineRefused: undefined,
-      shown: ["text", "text", "on", undefined, undefined],
+      shown: ["off", "off", "on", "off", undefined, undefined],
     });
   });
 
@@ -546,12 +528,12 @@ describe("the contract", () => {
   it("carries the ui options whole with the last Change's sequence as the event id, from 0 for none", () => {
     const wire = [
       {
-        data: '{"options":{"aliases":[],"conversation.activity":"all","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm","font":"system","font.lineHeight":1.45,"font.size":14,"input.enter":"send","input.nickSuffix":": ","input.spellcheck":true,"logs":"info","members.width":18,"previews":"off","previews.animate":true,"previews.conversations":{},"previews.mediaHeight":"medium","previews.players":["www.youtube-nocookie.com","player.vimeo.com","w.soundcloud.com","bandcamp.com","open.spotify.com","player.twitch.tv"],"previews.start":"open","sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"system","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":0}',
+        data: '{"options":{"aliases":[],"conversation.activity":"all","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm","font":"system","font.lineHeight":1.45,"font.size":14,"input.enter":"send","input.nickSuffix":": ","input.spellcheck":true,"logs":"info","members.width":18,"previews":"off","previews.conversations":{},"sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"system","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":0}',
         event: "changed",
         id: "0",
       },
       {
-        data: '{"options":{"aliases":[],"conversation.activity":"quiet","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm:ss","font":"ibm-plex-mono","font.lineHeight":1.45,"font.size":16,"input.enter":"newline","input.nickSuffix":", ","input.spellcheck":false,"logs":"info","members.width":18,"previews":"off","previews.animate":true,"previews.conversations":{},"previews.mediaHeight":"medium","previews.players":["www.youtube-nocookie.com","player.vimeo.com","w.soundcloud.com","bandcamp.com","open.spotify.com","player.twitch.tv"],"previews.start":"open","sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"dark","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":9}',
+        data: '{"options":{"aliases":[],"conversation.activity":"quiet","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm:ss","font":"ibm-plex-mono","font.lineHeight":1.45,"font.size":16,"input.enter":"newline","input.nickSuffix":", ","input.spellcheck":false,"logs":"info","members.width":18,"previews":"off","previews.conversations":{},"sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"dark","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":9}',
         event: "changed",
         id: "9",
       },

@@ -1540,13 +1540,12 @@ const notifyArguments = (args: string): Parsed<boolean> => {
 /** Each word `/previews` takes, and the choice it makes, none returning to `ui.previews`. */
 const previewsWords: ReadonlyMap<string, PreviewsShown | undefined> = new Map([
   ["default", undefined],
-  ["text", "text"],
   ["off", "off"],
   ["on", "on"],
 ]);
 
 /**
- * What `/previews` was given: `off`, `text`, `on`, or `default`, in any case.
+ * What `/previews` was given: `off`, `on`, or `default`, in any case.
  * @param args - The text after `/previews`.
  * @returns The Timeline's own choice, none to follow `ui.previews`, or why it cannot tell.
  */
@@ -1555,7 +1554,7 @@ const previewsArguments = (args: string): Parsed<PreviewsShown | undefined> => {
 
   return previewsWords.has(said)
     ? parsed(previewsWords.get(said))
-    : invalid("Use /previews off, text, on, or default.");
+    : invalid("Use /previews off, on, or default.");
 };
 
 /**
@@ -3127,14 +3126,14 @@ export const commands: readonly Command[] = [
     aliases: [],
     arguments: "Required",
     description:
-      "Choose whether links in the open conversation show previews on every device: off, text, on, or default to follow ui.previews. In a direct message, text or on shows previews without a click.",
+      "Choose whether links in the open conversation show previews on every device: off, on, or default to follow ui.previews.",
     id: "previews.choose",
     intents: (mode: PreviewsShown | undefined, focus) => [
       { _tag: "ChoosePreviews", mode, timeline: focus.timeline },
     ],
     name: "previews",
     parse: previewsArguments,
-    usage: "/previews off|text|on|default",
+    usage: "/previews off|on|default",
     when: focused,
   }),
   unfocused({
