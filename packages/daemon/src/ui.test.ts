@@ -3,6 +3,7 @@ import { Journal, NetworkId } from "@iirc/runtime/journal";
 import type { Change, JournalRecord } from "@iirc/runtime/journal";
 import { makeMemoryJournal } from "@iirc/runtime/testing";
 import { Deferred, Effect, Exit, Fiber, Layer, Logger, Stream } from "effect";
+import type { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,7 +18,7 @@ import {
 // No logger, so what the code under test logs is not printed over the test run.
 const quiet = Logger.layer([]);
 
-const set = (option: string, value: string) => ({ _tag: "UiSet", option, value }) as const;
+const set = (option: string, value: Schema.Json) => ({ _tag: "UiSet", option, value }) as const;
 
 const unset = (option: string) => ({ _tag: "UiUnset", option }) as const;
 
@@ -63,18 +64,7 @@ describe("folding the ui options", () => {
         logs: "info",
         "members.width": 18,
         previews: "off",
-        "previews.animate": true,
         "previews.conversations": {},
-        "previews.mediaHeight": "medium",
-        "previews.players": [
-          "www.youtube-nocookie.com",
-          "player.vimeo.com",
-          "w.soundcloud.com",
-          "bandcamp.com",
-          "open.spotify.com",
-          "player.twitch.tv",
-        ],
-        "previews.start": "open",
         "sidebar.networks": [],
         "sidebar.order": [],
         "sidebar.pinned": [],
@@ -120,18 +110,7 @@ describe("folding the ui options", () => {
         logs: "info",
         "members.width": 18,
         previews: "off",
-        "previews.animate": true,
         "previews.conversations": {},
-        "previews.mediaHeight": "medium",
-        "previews.players": [
-          "www.youtube-nocookie.com",
-          "player.vimeo.com",
-          "w.soundcloud.com",
-          "bandcamp.com",
-          "open.spotify.com",
-          "player.twitch.tv",
-        ],
-        "previews.start": "open",
         "sidebar.networks": [],
         "sidebar.order": [],
         "sidebar.pinned": [],
@@ -206,18 +185,7 @@ describe("the ui options, kept", () => {
           logs: "info",
           "members.width": 18,
           previews: "off",
-          "previews.animate": true,
           "previews.conversations": {},
-          "previews.mediaHeight": "medium",
-          "previews.players": [
-            "www.youtube-nocookie.com",
-            "player.vimeo.com",
-            "w.soundcloud.com",
-            "bandcamp.com",
-            "open.spotify.com",
-            "player.twitch.tv",
-          ],
-          "previews.start": "open",
           "sidebar.networks": [],
           "sidebar.order": [],
           "sidebar.pinned": [],
@@ -254,18 +222,7 @@ describe("the ui options, kept", () => {
             logs: "info",
             "members.width": 18,
             previews: "off",
-            "previews.animate": true,
             "previews.conversations": {},
-            "previews.mediaHeight": "medium",
-            "previews.players": [
-              "www.youtube-nocookie.com",
-              "player.vimeo.com",
-              "w.soundcloud.com",
-              "bandcamp.com",
-              "open.spotify.com",
-              "player.twitch.tv",
-            ],
-            "previews.start": "open",
             "sidebar.networks": [],
             "sidebar.order": [],
             "sidebar.pinned": [],
@@ -282,6 +239,55 @@ describe("the ui options, kept", () => {
         stale: new UiChangedSince({ sequence: 3 }),
       },
     });
+  });
+
+  it("replays a Journal holding Previews as text or links only, and the options removed since, reading the old choices as off", async () => {
+    const one = "00000000000002-00000000-00000000";
+    const two = "00000000000003-00000000-00000000";
+
+    const replayed = async (previews: string) =>
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const journal = yield* makeMemoryJournal;
+
+          for (const change of [
+            set("previews", "on"),
+            set("previews.conversations", { [one]: "text", [two]: "on" }),
+            set("previews.start", "closed"),
+            set("previews.mediaHeight", "large"),
+            set("previews.animate", false),
+            set("previews.players", ["player.vimeo.com"]),
+            set("previews", previews),
+            set("theme", "light"),
+          ]) {
+            yield* journal.append({ _tag: "Change", change });
+          }
+
+          const { options, sequence } = yield* UiConfiguration.use((ui) => ui.inForce).pipe(
+            Effect.provide(
+              layerUiConfiguration.pipe(Layer.provide(Layer.succeed(Journal, journal)))
+            )
+          );
+
+          return {
+            conversations: options["previews.conversations"],
+            names: Object.keys(options).filter((name) => name.startsWith("previews")),
+            previews: options.previews,
+            sequence,
+            theme: options.theme,
+          };
+        }).pipe(Effect.provide(quiet))
+      );
+
+    const off = {
+      conversations: { [one]: "off", [two]: "on" },
+      names: ["previews", "previews.conversations"],
+      previews: "off",
+      sequence: 8,
+      theme: "light",
+    };
+
+    expect([await replayed("text"), await replayed("links only")]).toStrictEqual([off, off]);
   });
 
   it("lets exactly one of two changes made from the same options through, however long the first append takes", async () => {

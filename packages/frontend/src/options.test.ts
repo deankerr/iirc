@@ -1444,9 +1444,6 @@ const suffixRefused = (why: string) => `ui.input.nickSuffix must ${why}.`;
 const widthRefused = (text: string) =>
   `ui.conversation.maxWidth: Give a whole number from 40 to 400, or none, not "${text}".`;
 
-const defaultPlayers =
-  "www.youtube-nocookie.com, player.vimeo.com, w.soundcloud.com, bandcamp.com, open.spotify.com, player.twitch.tv";
-
 /**
  * What the options view lists of a few ui options: each one's name, the value in effect,
  * the shared one, this device's override, and what it starts as.
@@ -1481,11 +1478,7 @@ describe("the options under ui", () => {
       logs: "info",
       "members.width": 18,
       previews: "off",
-      "previews.animate": true,
       "previews.conversations": {},
-      "previews.mediaHeight": "medium",
-      "previews.players": ["player.vimeo.com", "w.soundcloud.com"],
-      "previews.start": "open",
       "sidebar.networks": [],
       "sidebar.order": [],
       "sidebar.pinned": [],
@@ -1613,11 +1606,7 @@ describe("the options under ui", () => {
         "ui.logs",
         "ui.members.width",
         "ui.previews",
-        "ui.previews.animate",
         "ui.previews.conversations",
-        "ui.previews.mediaHeight",
-        "ui.previews.players",
-        "ui.previews.start",
         "ui.sidebar.networks",
         "ui.sidebar.order",
         "ui.sidebar.pinned",
@@ -1658,7 +1647,7 @@ describe("the options under ui", () => {
     });
   });
 
-  it("offer ui.previews as off, text, or on, off to start, set by /set for every device and never for one", () => {
+  it("offer ui.previews as off or on, off to start, set by /set for every device or with -device for this one", () => {
     const previews = uiOptionsOf(shared, { previews: "on" }).find(
       (one) => one.option === "previews"
     );
@@ -1666,78 +1655,33 @@ describe("the options under ui", () => {
     expect({
       device: read("/set -device ui.previews on"),
       kind: previews?.kind,
-      linksOnly: read("/set ui.previews links only"),
+      linksOnly: read("/set ui.previews links only")._tag,
+      onCase: read("/set ui.previews  On "),
       shown: [previews?.value, previews?.device, previews?.starts],
-      text: read("/set ui.previews text"),
-      textCase: read("/set ui.previews  Text "),
+      text: read("/set ui.previews text")._tag,
       unset: read("/unset ui.previews"),
       unsetDevice: read("/unset -device ui.previews"),
     }).toStrictEqual({
       device: {
-        _tag: "Invalid",
-        message:
-          "ui.previews is shared by all your devices, so one device can't override it. Use /set ui.previews without -device.",
-      },
-      kind: { _tag: "Choice", choices: ["off", "text", "on"] },
-      linksOnly: {
-        _tag: "Invalid",
-        message: 'ui.previews: Choose one of off, text, on, not "links only".',
-      },
-      // A device's override of it, kept by hand, is neither shown nor in effect.
-      shown: [{ _tag: "Shown", text: "off" }, undefined, "off"],
-      text: {
         _tag: "Parsed",
-        value: [{ _tag: "ChangeUi", device: false, option: "previews", value: "text" }],
+        value: [{ _tag: "ChangeUi", device: true, option: "previews", value: "on" }],
       },
-      textCase: {
+      kind: { _tag: "Choice", choices: ["off", "on"] },
+      linksOnly: "Invalid",
+      onCase: {
         _tag: "Parsed",
-        value: [{ _tag: "ChangeUi", device: false, option: "previews", value: "text" }],
+        value: [{ _tag: "ChangeUi", device: false, option: "previews", value: "on" }],
       },
+      // This device's override is in effect over the one every device shares.
+      shown: [{ _tag: "Shown", text: "on" }, { _tag: "Shown", text: "on" }, "off"],
+      text: "Invalid",
       unset: {
         _tag: "Parsed",
         value: [{ _tag: "ChangeUi", device: false, option: "previews", value: undefined }],
       },
       unsetDevice: {
-        _tag: "Invalid",
-        message:
-          "ui.previews is shared by all your devices, so one device can't override it. Use /set ui.previews without -device.",
-      },
-    });
-  });
-
-  it("offer ui.previews.players as a list of hosts, shared by every device, and read back the same", () => {
-    const option = uiOptionsOf(shared, {}).find((found) => found.option === "previews.players");
-    const typed = read("/set ui.previews.players player.vimeo.com, w.soundcloud.com");
-
-    expect({
-      device: read("/set -device ui.previews.players player.vimeo.com"),
-      kind: option?.kind,
-      notAHost: read("/set ui.previews.players Vimeo")._tag,
-      shown: [option?.value, option?.device, option?.starts],
-      typed,
-    }).toStrictEqual({
-      device: {
-        _tag: "Invalid",
-        message:
-          "ui.previews.players is shared by all your devices, so one device can't override it. Use /set ui.previews.players without -device.",
-      },
-      kind: { _tag: "Texts", nonEmpty: false },
-      notAHost: "Invalid",
-      shown: [
-        { _tag: "Shown", text: "player.vimeo.com, w.soundcloud.com" },
-        undefined,
-        defaultPlayers,
-      ],
-      typed: {
         _tag: "Parsed",
-        value: [
-          {
-            _tag: "ChangeUi",
-            device: false,
-            option: "previews.players",
-            value: ["player.vimeo.com", "w.soundcloud.com"],
-          },
-        ],
+        value: [{ _tag: "ChangeUi", device: true, option: "previews", value: undefined }],
       },
     });
   });
@@ -1773,8 +1717,8 @@ describe("the options under ui", () => {
   it("offer ui.previews.conversations as each conversation's choice, typed id=mode and read back the same", () => {
     const one = "00000000000002-00000000-00000000";
     const two = "00000000000003-00000000-00000000";
-    const kind: Kind = { _tag: "ChoiceByKey", choices: ["off", "text", "on"] };
-    const typed = parseText(kind, ` ${one}=TEXT, ${two} = on `);
+    const kind: Kind = { _tag: "ChoiceByKey", choices: ["off", "on"] };
+    const typed = parseText(kind, ` ${one}=OFF, ${two} = on `);
 
     const option = uiOptionsOf(shared, {}).find(
       (found) => found.option === "previews.conversations"
@@ -1782,12 +1726,13 @@ describe("the options under ui", () => {
 
     expect({
       kind: option?.kind,
-      named: read(`/set ui.previews.conversations ${one}=text`),
+      named: read(`/set ui.previews.conversations ${one}=on`),
       notAnId: read("/set ui.previews.conversations libera=on"),
       shown: [option?.value, option?.starts],
       twice: parseText(kind, `${one}=on,${one}=off`),
       typed,
       typedBack: typed._tag === "Parsed" ? parseText(kind, showText(kind, typed.value)) : undefined,
+      typedText: parseText(kind, `${one}=text`)._tag,
       unknownMode: parseText(kind, `${one}=sometimes`),
       without: parseText(kind, one),
     }).toStrictEqual({
@@ -1799,25 +1744,26 @@ describe("the options under ui", () => {
             _tag: "ChangeUi",
             device: false,
             option: "previews.conversations",
-            value: { [one]: "text" },
+            value: { [one]: "on" },
           },
         ],
       },
       notAnId: { _tag: "Invalid", message: 'ui.previews.conversations cannot be "libera=on".' },
       shown: [{ _tag: "Shown", text: "" }, ""],
       twice: { _tag: "Invalid", message: `${one} is given more than once.` },
-      typed: { _tag: "Parsed", value: { [one]: "text", [two]: "on" } },
-      typedBack: { _tag: "Parsed", value: { [one]: "text", [two]: "on" } },
+      typed: { _tag: "Parsed", value: { [one]: "off", [two]: "on" } },
+      typedBack: { _tag: "Parsed", value: { [one]: "off", [two]: "on" } },
+      typedText: "Invalid",
       unknownMode: {
         _tag: "Invalid",
-        message: 'Choose one of off, text, on, not "sometimes".',
+        message: 'Choose one of off, on, not "sometimes".',
       },
       without: {
         _tag: "Invalid",
         message: `Give each as key=choice, not "${one}".`,
       },
     });
-    expect(showText(kind, { [one]: "text", [two]: "on" })).toBe(`${one}=text, ${two}=on`);
+    expect(showText(kind, { [one]: "off", [two]: "on" })).toBe(`${one}=off, ${two}=on`);
   });
 
   it("are set and unset with /set and /unset, for every device or with -device for this one", () => {

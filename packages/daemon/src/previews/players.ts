@@ -13,6 +13,20 @@ const YOUTUBE_HOSTS: ReadonlySet<string> = new Set([
 const YOUTUBE_PLAYS_FROM = "www.youtube-nocookie.com";
 
 /**
+ * The hosts a page's player may play from: the ones YouTube, Vimeo, SoundCloud, Bandcamp,
+ * Spotify and Twitch name in their tags, as `ui.previews.players` listed them by default
+ * before it was removed.
+ */
+export const playerHosts: readonly string[] = [
+  YOUTUBE_PLAYS_FROM,
+  "player.vimeo.com",
+  "w.soundcloud.com",
+  "bandcamp.com",
+  "open.spotify.com",
+  "player.twitch.tv",
+];
+
+/**
  * The address a link plays from, when it may: an `https` address with no credentials and no
  * port, whose host, once YouTube's is read as `www.youtube-nocookie.com`, is exactly one the
  * list names. Never a suffix, a prefix, or a look-alike: the host the URL parser wrote is

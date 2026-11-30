@@ -36,11 +36,7 @@ const shared = {
     logs: "info",
     "members.width": 18,
     previews: "off",
-    "previews.animate": true,
     "previews.conversations": {},
-    "previews.mediaHeight": "medium",
-    "previews.players": ["player.vimeo.com"],
-    "previews.start": "open",
     "sidebar.networks": [],
     "sidebar.order": [],
     "sidebar.pinned": [],
@@ -200,18 +196,7 @@ describe("a device's overrides", () => {
         logs: "info",
         "members.width": 18,
         previews: "off",
-        "previews.animate": true,
         "previews.conversations": {},
-        "previews.mediaHeight": "medium",
-        "previews.players": [
-          "www.youtube-nocookie.com",
-          "player.vimeo.com",
-          "w.soundcloud.com",
-          "bandcamp.com",
-          "open.spotify.com",
-          "player.twitch.tv",
-        ],
-        "previews.start": "open",
         "sidebar.networks": [],
         "sidebar.order": [],
         "sidebar.pinned": [],
@@ -253,15 +238,15 @@ const unknown = { _tag: "Unknown" } as const;
 
 describe("an option every device shares only", () => {
   it("is never a device's: not read back, not kept, not in effect, and never written there", () => {
-    const kept = deviceUiOf('{"previews":"on","font.size":20}');
+    const kept = deviceUiOf('{"logs":"debug","font.size":20}');
 
     expect({
-      effective: effectiveUi(shared, { "font.size": 20, previews: "on" }).previews,
+      effective: effectiveUi(shared, { "font.size": 20, logs: "debug" }).logs,
       kept,
-      overridden: overridden(noOverrides, "previews", "text"),
-      written: [writtenOnDevice("previews", "on", false), writtenOnDevice("previews", "on", true)],
+      overridden: overridden(noOverrides, "logs", "debug"),
+      written: [writtenOnDevice("logs", "debug", false), writtenOnDevice("logs", "debug", true)],
     }).toStrictEqual({
-      effective: "off",
+      effective: "info",
       kept: { "font.size": 20 },
       overridden: noOverrides,
       written: [false, false],

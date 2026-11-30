@@ -10,7 +10,6 @@
 import { createHash } from "node:crypto";
 
 import {
-  PreviewsText,
   ImageType,
   NotWaiting,
   PreviewId,
@@ -28,6 +27,7 @@ import type {
   PreviewItem,
   PreviewsShown,
   PreviewState,
+  PreviewsText,
 } from "@iirc/api";
 import { ByteStoreUnavailable, Sha256 } from "@iirc/byte-store";
 import { LinkFetch, limits } from "@iirc/link-fetch";
@@ -72,7 +72,7 @@ import { animated } from "./animated.ts";
 import { dimensionsOf } from "./dimensions.ts";
 import { logged, logging } from "./fetch-log.ts";
 import type { Logged } from "./fetch-log.ts";
-import { playerOf, stillListed } from "./players.ts";
+import { playerHosts, playerOf, stillListed } from "./players.ts";
 import { fillFromOembed, readMedia, readOembed, readPage, readText } from "./read.ts";
 import type { PageRead } from "./read.ts";
 import { makeRoom } from "./room.ts";
@@ -840,13 +840,7 @@ export const layerPreviews = Layer.effect(Previews)(
       ).pipe(
         Effect.filterOrElse(
           (said): said is Read => "state" in said,
-          (said) =>
-            // The list in force when the page is read decides which player it names.
-            ui.inForce.pipe(
-              Effect.flatMap(({ options }) =>
-                pageRead(links, said.link, said.page, options["previews.players"])
-              )
-            )
+          (said) => pageRead(links, said.link, said.page, playerHosts)
         ),
         Effect.catch((error) => Effect.succeed(failedFetch(error))),
         Effect.catchDefect(() => Effect.succeed(failedRead("Unreachable"))),
@@ -976,7 +970,7 @@ export const layerPreviews = Layer.effect(Previews)(
         }
 
         return {
-          players: options["previews.players"],
+          players: playerHosts,
           shown,
           // Only a Direct Message the Owner has not chosen a mode for waits.
           waits: summary.value.kind === "Direct" && override === undefined,
@@ -1085,14 +1079,7 @@ export const layerPreviews = Layer.effect(Previews)(
           return asked.map(({ item }) => item);
         }),
       changes: Stream.fromPubSub(changed).pipe(
-        Stream.mapEffect((item) =>
-          ui.inForce.pipe(
-            Effect.map(({ options }) => ({
-              ...item,
-              state: asStreamed(item.state, options["previews.players"]),
-            }))
-          )
-        )
+        Stream.map((item) => ({ ...item, state: asStreamed(item.state, playerHosts) }))
       ),
       held: (timeline, positions) =>
         Effect.gen(function* () {
@@ -1160,11 +1147,7 @@ export const layerPreviews = Layer.effect(Previews)(
       refers,
       stream: (timeline, position, id, range) =>
         Effect.gen(function* () {
-          const { links: found, shown } = yield* locate(timeline, position);
-
-          if (shown === "text") {
-            return yield* new PreviewsText({ timeline });
-          }
+          const { links: found } = yield* locate(timeline, position);
 
           const key = found.map(keyOf).find((one) => idOf(one) === id);
 

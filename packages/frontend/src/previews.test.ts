@@ -28,6 +28,7 @@ import {
   pressOf,
   pressesWanted,
   pressOn,
+  playerHosts,
   previewsModesOf,
   previewsOf,
   reducePreviews,
@@ -123,8 +124,8 @@ const item = (
 const heldItem = (letter: string, state: typeof HeldItem.Encoded.state) =>
   Schema.decodeSync(HeldItem)({ id: idOf(letter), link: `https://${letter}.example/`, state });
 
-/** The hosts `ui.previews.players` lists by default. */
-const listed = uiDefaults["previews.players"];
+/** The hosts a page's player may play from. */
+const listed = playerHosts;
 
 /** The hosts listed by default, as a Message's Previews are drawn with them. */
 const drawing = listed;
@@ -145,7 +146,7 @@ const everywhere = (shown: PreviewsShown): PreviewsModes => ({
 
 const ready = { _tag: "Ready", preview: page } as const;
 
-/** Every Preview open, as `ui.previews.start` starts them, and nothing toggled. */
+/** Every Preview open, and nothing toggled. */
 const opened: Opening = { start: "open", toggles: new Map() };
 
 const fold = (state: Previews, ...events: readonly PreviewsEvent[]) => {
@@ -170,7 +171,7 @@ const asking = (sequence: number) => {
     { _tag: "Shown", direct: false, links: 1, position: at(sequence), timeline }
   );
 
-  const [ask] = asksWanted(shown, everywhere("text"), opened);
+  const [ask] = asksWanted(shown, everywhere("on"), opened);
 
   if (ask === undefined) {
     throw new Error("nothing to ask");
@@ -198,13 +199,13 @@ describe("whether to ask", () => {
   });
 
   it("makes or removes one conversation's own choice, leaving the others", () => {
-    const timelines = { [other]: "off", [timeline]: "on" } as const;
+    const timelines = { [other]: "on", [timeline]: "on" } as const;
 
     expect([
-      choosing(timelines, timeline, "text"),
+      choosing(timelines, timeline, "off"),
       choosing(timelines, timeline, undefined),
       choosing({}, other, undefined),
-    ]).toStrictEqual([{ [other]: "off", [timeline]: "text" }, { [other]: "off" }, {}]);
+    ]).toStrictEqual([{ [other]: "on", [timeline]: "off" }, { [other]: "on" }, {}]);
   });
 
   it("follows the stream while any conversation asks, even with ui.previews off", () => {
@@ -212,15 +213,15 @@ describe("whether to ask", () => {
       asksAnywhere(undefined),
       asksAnywhere(everywhere("off")),
       asksAnywhere({ players: listed, shown: "off", timelines: { [other]: "off" } }),
-      asksAnywhere({ players: listed, shown: "off", timelines: { [other]: "text" } }),
+      asksAnywhere({ players: listed, shown: "off", timelines: { [other]: "on" } }),
       asksAnywhere({ players: listed, shown: "on", timelines: { [other]: "off" } }),
     ]).toStrictEqual([false, false, false, true, true]);
   });
 
   it("watches only a message with a link that may be previewed, while the mode asks", () => {
     expect([
-      mayPreview("text", links),
-      mayPreview("text", said("irc://irc.libera.chat/#iirc and no web link")),
+      mayPreview("on", links),
+      mayPreview("on", said("irc://irc.libera.chat/#iirc and no web link")),
       mayPreview("off", links),
       mayPreview(undefined, links),
     ]).toStrictEqual([true, false, false, false]);
@@ -334,7 +335,7 @@ describe("asking per conversation", () => {
 
     expect([
       keys({ players: listed, shown: "on", timelines: { [other]: "off" } }),
-      keys({ players: listed, shown: "off", timelines: { [other]: "text" } }),
+      keys({ players: listed, shown: "off", timelines: { [other]: "on" } }),
     ]).toStrictEqual([[timeline], [other]]);
   });
 
@@ -344,7 +345,7 @@ describe("asking per conversation", () => {
 
     const chosen: PreviewsModes = {
       players: listed,
-      shown: "text",
+      shown: "off",
       timelines: { [timeline]: "on" },
     };
 
@@ -434,7 +435,7 @@ const inDirect = { direct: true, position: at(1), timeline } as const;
 
 /**
  * How a view opens Previews.
- * @param start - `ui.previews.start`.
+ * @param start - How Previews start.
  * @param toggled - The links toggled, by their index in the Message at 1, open or closed.
  * @returns The opening.
  */
@@ -453,7 +454,7 @@ const opening = (
  * @param chosen - Its own choice.
  * @returns The modes.
  */
-const choosingHere = (chosen?: "off" | "text" | "on"): PreviewsModes => ({
+const choosingHere = (chosen?: "off" | "on"): PreviewsModes => ({
   players: listed,
   shown: "on",
   timelines: chosen === undefined ? {} : { [timeline]: chosen },
@@ -514,9 +515,9 @@ describe("whether a Preview is open", () => {
       true,
     ],
     [
-      "as start says in a direct message set to text",
+      "closed where start is closed in a direct message set to on",
       initialPreviews,
-      "text",
+      "on",
       opening("closed"),
       inDirect,
       false,
@@ -618,9 +619,9 @@ describe("whether a message is asked for", () => {
       true,
     ],
     [
-      "in a direct message set to text once one link is opened",
+      "in a direct message set to on while start is closed, once one link is opened",
       true,
-      choosingHere("text"),
+      choosingHere("on"),
       opening("closed", [[0, true]]),
       true,
     ],
@@ -966,7 +967,7 @@ describe("a held read", () => {
 
 describe("what a message shows", () => {
   it("shows a placeholder for each link that may be previewed before it is answered", () => {
-    expect(previewsOf(initialPreviews, "text", timeline, at(1), links, drawing)).toStrictEqual([
+    expect(previewsOf(initialPreviews, "on", timeline, at(1), links, drawing)).toStrictEqual([
       {
         _tag: "Pending",
         key: "0",
@@ -1095,12 +1096,12 @@ const hash = "ab".repeat(32);
  * What a Message shows of one Ready Preview, with some fields other than the page's.
  * @param fields - Those fields, as the wire carries them.
  * @param mode - `ui.previews`, `on` unless given.
- * @param players - The hosts `ui.previews.players` lists, its default unless given.
+ * @param players - The hosts a player may play from, `playerHosts` unless given.
  * @returns What it shows, or none.
  */
 const shownReady = (
   fields: Partial<typeof Preview.Encoded>,
-  mode: "on" | "text" = "on",
+  mode: PreviewsShown = "on",
   players: readonly string[] = listed
 ) => {
   const { ask, state } = asking(1);
@@ -1128,7 +1129,7 @@ const shownReady = (
  * @param mode - `ui.previews`.
  * @returns Its title and description.
  */
-const wordsIn = (fields: Partial<typeof Preview.Encoded>, mode: "on" | "text" = "on") => {
+const wordsIn = (fields: Partial<typeof Preview.Encoded>, mode: PreviewsShown = "on") => {
   const shown = shownReady(fields, mode);
 
   return shown?._tag === "LinkCard" ? [shown.title, shown.description] : undefined;
@@ -1165,7 +1166,7 @@ describe("a card's picture", () => {
   });
 });
 
-const streamed = (fields: Partial<typeof Preview.Encoded>, mode: "on" | "text" = "on") =>
+const streamed = (fields: Partial<typeof Preview.Encoded>, mode: PreviewsShown = "on") =>
   shownReady({ title: null, ...fields }, mode)?.media;
 
 const playing = {
@@ -1320,7 +1321,7 @@ const mediaWords = (media: MediaShown): string => {
  * @param mode - `ui.previews`.
  * @returns The row.
  */
-const holds = (fields: Partial<typeof Preview.Encoded>, mode: "on" | "text") => {
+const holds = (fields: Partial<typeof Preview.Encoded>, mode: PreviewsShown) => {
   const shown = shownReady(fields, mode);
 
   if (shown === undefined) {
@@ -1352,7 +1353,6 @@ const videoItself = {
 describe("what a card holds", () => {
   it.each([
     ["a page", { image }, "on", "LinkCard | Cats | A page about cats. | picture"],
-    ["a page", { image }, "text", "LinkCard | Cats | A page about cats. | -"],
     [
       "a page with no title",
       { image, title: null },
@@ -1392,22 +1392,10 @@ describe("what a card holds", () => {
       "LinkCard | Cats | A page about cats. | video",
     ],
     [
-      "a page that names a video file",
-      pageVideo,
-      "text",
-      "LinkCard | Cats | A page about cats. | -",
-    ],
-    [
       "a page that names a listed player",
       playing,
       "on",
       "LinkCard | A song | A page about cats. | player www.youtube-nocookie.com, poster",
-    ],
-    [
-      "a page that names a listed player",
-      playing,
-      "text",
-      "LinkCard | A song | A page about cats. | -",
     ],
     [
       "a listed player with no words",
@@ -1421,31 +1409,12 @@ describe("what a card holds", () => {
       "on",
       "MediaCard | - | - | picture",
     ],
-    [
-      "a link that is itself an image",
-      { description: null, image, kind: "image", title: null },
-      "text",
-      "nothing",
-    ],
-    [
-      "a page whose video file is its own link",
-      { ...pageVideo, stream: page.link },
-      "text",
-      "LinkCard | Cats | A page about cats. | -",
-    ],
     ["a link that is itself a video", videoItself, "on", "MediaCard | - | - | video"],
-    ["a link that is itself a video", videoItself, "text", "nothing"],
     [
       "a link that is itself a sound",
       { description: null, kind: "audio", stream: page.link, title: null },
       "on",
       "MediaCard | - | - | sound",
-    ],
-    [
-      "a link that is itself a sound",
-      { description: null, kind: "audio", stream: page.link, title: null },
-      "text",
-      "nothing",
     ],
   ] as const)("%s, under %s", (_name, fields, mode, expected) => {
     expect(holds(fields, mode)).toBe(expected);
@@ -1470,7 +1439,7 @@ describe("what a card holds", () => {
 const fileHolds = (
   link: string,
   fields: Partial<typeof Preview.Encoded> = {},
-  mode: "on" | "text" = "on"
+  mode: PreviewsShown = "on"
 ) => holds({ description: null, kind: "file", link, size: null, title: null, ...fields }, mode);
 
 describe("a file's card", () => {
@@ -1531,10 +1500,7 @@ describe("a file's card", () => {
     ).toBe(description);
   });
 
-  it("is shown under text as under on, with no media", () => {
-    expect(fileHolds("https://example.com/a.bin", { type: "text/x" }, "text")).toBe(
-      "LinkCard | a.bin | text/x | -"
-    );
+  it("is shown with no media", () => {
     expect(fileHolds("https://example.com/a.bin", { image, type: "text/x" }, "on")).toBe(
       "LinkCard | a.bin | text/x | -"
     );

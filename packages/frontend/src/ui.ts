@@ -3,7 +3,7 @@
  * overrides for itself, else the one every device shares, else its default, derived and
  * never kept (ADR 0013, ADR 0015). A device keeps its overrides as text, parsed here
  * option by option, so one it cannot read is dropped rather than the rest, and so is one
- * of an option every device shares only, such as `previews`. What the
+ * of an option every device shares only, such as `previews.conversations`. What the
  * options decide that is not drawing, such as which items a Timeline shows, is here too.
  *
  * @packageDocumentation

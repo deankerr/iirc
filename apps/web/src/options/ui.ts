@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 import { Aliases as AliasesSchema } from "@iirc/api";
-import type { Aliases, PreviewsMediaHeight, TimelineId, UiInForce, UiOptionName } from "@iirc/api";
+import type { Aliases, TimelineId, UiInForce, UiOptionName } from "@iirc/api";
 import { muting } from "@iirc/frontend/activity";
 import { editAliases } from "@iirc/frontend/aliases";
 import type { AliasesEdit } from "@iirc/frontend/aliases";
@@ -79,24 +79,6 @@ export const enterShown = Atom.make((get) => get(uiInEffect)["input.enter"]);
 
 /** Whether the Composer checks spelling on this device, alone, as `timeShown` is. */
 export const spellcheckShown = Atom.make((get) => get(uiInEffect)["input.spellcheck"]);
-
-/** Whether animated images play on their own on this device, alone, as `timeShown` is. */
-export const animateShown = Atom.make((get) => get(uiInEffect)["previews.animate"]);
-
-/** Whether Previews start open or closed on this device, alone, as `timeShown` is. */
-export const previewsStartShown = Atom.make((get) => get(uiInEffect)["previews.start"]);
-
-/** How tall each `ui.previews.mediaHeight` draws a Preview's media at most, in pixels. */
-const mediaPixels: Readonly<Record<PreviewsMediaHeight, number>> = {
-  large: 400,
-  medium: 260,
-  small: 160,
-};
-
-/** How tall a Preview's media is drawn at most on this device, in pixels, as `timeShown` is. */
-export const mediaHeightShown = Atom.make(
-  (get) => mediaPixels[get(uiInEffect)["previews.mediaHeight"]]
-);
 
 /**
  * When a Timeline is marked read on this device, as `timeShown` is, but none until it is

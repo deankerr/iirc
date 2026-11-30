@@ -1017,20 +1017,22 @@ describe("what is unread", () => {
       network: chosen("/previews off", inNetwork),
       none: chosen("/previews"),
       nowhere: chosen("/previews on", nowhere),
+      off: chosen("/previews Off"),
       on: chosen("/previews on"),
       removed: chosen("/previews on", { ...inChannel, focus: removedFocus }),
       sometimes: chosen("/previews sometimes"),
-      text: chosen("/previews Text"),
+      text: chosen("/previews text"),
     }).toStrictEqual({
       default: [{ _tag: "ChoosePreviews", mode: undefined, timeline }],
-      linksOnly: "Use /previews off, text, on, or default.",
+      linksOnly: "Use /previews off, on, or default.",
       network: [{ _tag: "ChoosePreviews", mode: "off", timeline }],
-      none: "Use /previews off, text, on, or default.",
+      none: "Use /previews off, on, or default.",
       nowhere: "Open a conversation first.",
+      off: [{ _tag: "ChoosePreviews", mode: "off", timeline }],
       on: [{ _tag: "ChoosePreviews", mode: "on", timeline }],
       removed: [{ _tag: "ChoosePreviews", mode: "on", timeline }],
-      sometimes: "Use /previews off, text, on, or default.",
-      text: [{ _tag: "ChoosePreviews", mode: "text", timeline }],
+      sometimes: "Use /previews off, on, or default.",
+      text: "Use /previews off, on, or default.",
     });
   });
 });
