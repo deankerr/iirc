@@ -240,6 +240,56 @@ describe("a page", () => {
     )
   );
 
+  it.effect("takes an image's size however its tags are written, and skips a blank address", () => {
+    const sized = `<meta property="og:image:width" content="800"><meta property="og:image:height" content="600">`;
+
+    return reading(
+      {
+        "example.com/alias": html(
+          `<meta property="og:image" content="/a.png"><meta property="og:image:url" content="/a.png">${sized}`
+        ),
+        "example.com/blank": html(
+          `<meta property="og:image" content="/a.png"><meta property="og:image:secure_url" content=" ">${sized}`
+        ),
+        "example.com/secure-first": html(
+          `<meta property="og:image:secure_url" content="https://example.com/a.png"><meta property="og:image" content="http://example.com/a.png">${sized}`
+        ),
+      },
+      (read) =>
+        Effect.gen(function* () {
+          const images = yield* Effect.forEach(["alias", "blank", "secure-first"], (path) =>
+            read(`https://example.com/${path}`).pipe(
+              Effect.map((answer) => (answer.kind === "page" ? answer.image : null))
+            )
+          );
+
+          const size = { height: 600, width: 800 };
+
+          expect(images).toStrictEqual([
+            { link: "https://example.com/a.png", size },
+            { link: "https://example.com/a.png", size },
+            { link: "https://example.com/a.png", size },
+          ]);
+        })
+    );
+  });
+
+  it.effect("keeps to the page's own address when its first base is no address", () =>
+    reading(
+      {
+        "example.com/": html(
+          `<base href="javascript:void(0)"><base href="https://second.example/"><meta property="og:image" content="a.png">`
+        ),
+      },
+      (read) =>
+        Effect.gen(function* () {
+          expect(yield* read("https://example.com/")).toMatchObject({
+            image: { link: "https://example.com/a.png" },
+          });
+        })
+    )
+  );
+
   it.effect("takes no title from a drawing", () =>
     reading(
       {

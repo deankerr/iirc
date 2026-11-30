@@ -147,16 +147,21 @@ interface OgImage {
 }
 
 /**
- * Adds an `og:image` property to the image it belongs to: `og:image` starts one, as does an
- * `og:image:url` after an image that has its address, and the rest are the last image's.
+ * Adds an `og:image` property to the image it belongs to. `og:image` starts one, unless the
+ * last has no address yet, as when its `secure_url` came first. `og:image:url` names the same
+ * address as `og:image`, so it starts none, and the rest are the last image's. A blank value
+ * says nothing.
  * @param images - The images so far.
  * @param name - The property.
  * @param value - Its value.
  */
 const ogImage = (images: OgImage[], name: string, value: string) => {
+  if (value.trim() === "") {
+    return;
+  }
+
   const last = images.at(-1);
-  const starts = name === "og:image" || (name === "og:image:url" && last?.url !== undefined);
-  const image = starts || last === undefined ? {} : last;
+  const image = last === undefined || (name === "og:image" && last.url !== undefined) ? {} : last;
 
   if (image !== last) {
     images.push(image);
@@ -192,6 +197,7 @@ export const readPage = async (
   let title: string | undefined;
   let titling: "before" | "in" | "after" = "before";
   let drawings = 0;
+  // The first `<base href>` decides, and one that is no address leaves the page's own.
   let base: string | undefined;
 
   await new HTMLRewriter()
@@ -243,7 +249,7 @@ export const readPage = async (
     // Only the first `<base href>` counts, as in a browser.
     .on("base[href]", {
       element: (tag) => {
-        base ??= httpAddress(decodeHTMLAttribute(tag.getAttribute("href") ?? ""), link);
+        base ??= httpAddress(decodeHTMLAttribute(tag.getAttribute("href") ?? ""), link) ?? link;
       },
     })
     .transform(new Response(decode(bytes, type, await metaEncoding(bytes))))
@@ -253,12 +259,16 @@ export const readPage = async (
     keys.map((key) => meta.get(key)?.trim()).find((value) => value !== undefined && value !== "");
 
   const relative = base ?? link;
-  const og = images.find((each) => httpAddress(each.secure ?? each.url, relative) !== undefined);
 
-  const image = httpAddress(
-    og === undefined ? first("twitter:image", "twitter:image:src") : (og.secure ?? og.url),
-    relative
-  );
+  const addressOf = (each: OgImage) =>
+    httpAddress(each.secure, relative) ?? httpAddress(each.url, relative);
+
+  const og = images.find((each) => addressOf(each) !== undefined);
+
+  const image =
+    og === undefined
+      ? httpAddress(first("twitter:image", "twitter:image:src"), relative)
+      : addressOf(og);
 
   const width = pixels(og?.width);
   const height = pixels(og?.height);
