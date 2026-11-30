@@ -21,8 +21,11 @@ const answered = {
 const resolved = async (link: string, answer: () => Response | "unreachable") => {
   const asked: string[] = [];
 
+  const headers: Record<string, string>[] = [];
+
   const network = HttpClient.make((request, url) => {
     asked.push(url.href);
+    headers.push({ ...request.headers });
 
     const response = answer();
 
@@ -42,7 +45,7 @@ const resolved = async (link: string, answer: () => Response | "unreachable") =>
     )
   );
 
-  return { asked, preview };
+  return { asked, headers, preview };
 };
 
 const json = (body: Readonly<Record<string, string>>, status = 200) =>
@@ -52,6 +55,7 @@ describe(resolve, () => {
   it("shows a media link at once, with no request", async () => {
     await expect(resolved("https://example.org/cat.png", () => json({}))).resolves.toStrictEqual({
       asked: [],
+      headers: [],
       preview: {
         link: "https://example.org/cat.png",
         media: { _tag: "Image", animated: false, src: "https://example.org/cat.png" },
@@ -59,13 +63,17 @@ describe(resolve, () => {
     });
   });
 
-  it("reads a YouTube link's oEmbed once, and shows its title and poster under a player", async () => {
+  // A header beyond the few a browser lets through unasked, such as a trace header, makes
+  // the browser ask the site first, and YouTube's oEmbed refuses to be asked, so nothing
+  // would show.
+  it("reads a YouTube link's oEmbed once, with no header, and shows its title and poster under a player", async () => {
     await expect(
       resolved("https://youtu.be/jNQXAC9IVRw?t=42", () => json(answered))
     ).resolves.toStrictEqual({
       asked: [
         "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DjNQXAC9IVRw",
       ],
+      headers: [{}],
       preview: {
         link: "https://youtu.be/jNQXAC9IVRw?t=42",
         media: {
@@ -95,6 +103,7 @@ describe(resolve, () => {
   it("shows nothing for a link left to the Daemon, with no request", async () => {
     await expect(resolved("https://example.org/article", () => json({}))).resolves.toStrictEqual({
       asked: [],
+      headers: [],
       preview: undefined,
     });
   });

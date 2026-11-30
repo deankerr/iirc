@@ -37,7 +37,10 @@ export const resolve = (
       return HttpClient.get(plan.address).pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap(HttpClientResponse.schemaBodyJson(plan.answer)),
-        Effect.option
+        Effect.option,
+        // A trace header would make the browser ask the site before reading, which YouTube's
+        // oEmbed refuses, so the read carries none.
+        Effect.provideService(HttpClient.TracerPropagationEnabled, false)
       );
     }
 
