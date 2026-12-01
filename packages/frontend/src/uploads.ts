@@ -11,10 +11,51 @@
  *
  * @packageDocumentation
  */
-import { uploadNameMaxLength } from "@iirc/api";
-import type { TimelineItem, Upload, UploadId } from "@iirc/api";
+import { TimelineItem, UploadId, uploadNameMaxLength } from "@iirc/api";
+import type { Upload as WireUpload } from "@iirc/api";
+import { Schema } from "effect";
 
 import { contained } from "./contained.ts";
+
+/**
+ * An Upload as the options' list and the composer still read it: with the Messages that
+ * said its link, its deletion and whether its bytes are gone. The Daemon no longer answers
+ * with this shape, so {@link uploadOf} makes it from the one it does, and `said`,
+ * `deleted` and `missing` are never set until the Uploads view is rebuilt on the new one.
+ */
+export const Upload = Schema.Struct({
+  at: Schema.Int,
+  deleted: Schema.optionalKey(
+    Schema.Struct({ at: Schema.Int, why: Schema.Literals(["owner", "expired"]) })
+  ),
+  id: UploadId,
+  link: Schema.NullOr(Schema.String),
+  missing: Schema.optionalKey(Schema.Literal(true)),
+  name: Schema.optionalKey(Schema.String),
+  renamedAt: Schema.optionalKey(Schema.Int),
+  safeName: Schema.String,
+  said: Schema.Array(TimelineItem),
+  size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  type: Schema.String,
+});
+
+/** The decoded form of {@link Upload}. */
+export type Upload = typeof Upload.Type;
+
+/**
+ * The Upload the list and the composer read, from the one the Daemon answers.
+ * @param upload - The Upload as the Daemon answers it.
+ * @returns It, with nothing said, deleted or missing.
+ */
+export const uploadOf = (upload: WireUpload): Upload => ({
+  at: upload.uploadedAt,
+  id: upload.id,
+  link: upload.link,
+  safeName: upload.name,
+  said: [],
+  size: upload.size,
+  type: upload.type,
+});
 
 /**
  * The Uploads held, newest first, where the next page begins, and how far they were
@@ -31,7 +72,7 @@ export interface Uploads {
   readonly missing: ReadonlySet<UploadId>;
   readonly showDeleted: boolean;
   readonly uploads: readonly Upload[];
-  readonly next: UploadId | null | undefined;
+  readonly next: string | null | undefined;
   readonly through: number | undefined;
   readonly unpaged: ReadonlyMap<UploadId, Upload>;
 }
@@ -49,7 +90,7 @@ export const initialUploads: Uploads = {
 /** A page of the Uploads, newest first, as the API gives it. */
 export interface UploadsPage {
   readonly uploads: readonly Upload[];
-  readonly next: UploadId | null;
+  readonly next: string | null;
   readonly through: number;
 }
 
@@ -70,13 +111,24 @@ export interface UploadsPage {
  * - `Forgotten`: the page signed out, so nothing is held.
  */
 export type UploadsEvent =
-  | { readonly _tag: "Paged"; readonly after: UploadId | undefined; readonly page: UploadsPage }
+  | { readonly _tag: "Paged"; readonly after: string | undefined; readonly page: UploadsPage }
   | { readonly _tag: "Changed"; readonly sequence: number; readonly upload: Upload }
   | { readonly _tag: "Answered"; readonly upload: Upload }
   | { readonly _tag: "Said"; readonly id: UploadId; readonly said: Upload["said"] }
   | { readonly _tag: "Missing"; readonly ids: readonly UploadId[] }
   | { readonly _tag: "DeletedShown"; readonly shown: boolean }
   | { readonly _tag: "Forgotten" };
+
+/**
+ * An Upload as it is once the Owner deleted it.
+ * @param upload - The Upload.
+ * @param at - When, in milliseconds since the Unix epoch.
+ * @returns It, deleted.
+ */
+export const deletedBy = (upload: Upload, at: number): Upload => ({
+  ...upload,
+  deleted: { at, why: "owner" },
+});
 
 /**
  * Whether an Upload is held in the list: any while the deleted show, else only a live one.

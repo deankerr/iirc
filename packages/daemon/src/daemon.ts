@@ -1,12 +1,12 @@
 /**
  * The composition root: the data directory, the production adapters, the Runtime driving
- * the real Client, the Uploads and their link listener, the keys and sign-ins, and the API
- * served over HTTP.
+ * the real Client, the uploads package with the settings the options give it and its link
+ * listener, the keys and sign-ins, and the API served over HTTP.
  *
  * @packageDocumentation
  */
 import { BunDns, BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
-import { makeS3ByteStore } from "@iirc/byte-store-s3";
+import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { client } from "@iirc/client";
 import { layerSqliteJournal } from "@iirc/journal-sqlite";
 import type { Pacing } from "@iirc/outbox";
@@ -14,6 +14,7 @@ import { layerRuntime } from "@iirc/runtime";
 import { layerSqliteTimelineStore } from "@iirc/timeline-store-sqlite";
 import { layer as layerTransport } from "@iirc/transport-bun";
 import type { BunTransportOptions } from "@iirc/transport-bun";
+import { layerLinkListener, layerStore, layerUploads } from "@iirc/uploads";
 import { layerBun as layerVault } from "@iirc/vault-file";
 import {
   Context,
@@ -36,18 +37,16 @@ import type { HttpPlatform } from "effect/http";
 import { layerAwayWhenClosed } from "./away-when-closed.ts";
 import { ApiRoutes, Heartbeat, Stopping } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
-import { layerLinkListener } from "./link-listener.ts";
 import { layerLinkReader } from "./links/reader.ts";
 import { DataDirectoryFailed, holdDataDirectory } from "./lock.ts";
 import { OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
 import { layerProjector } from "./projector.ts";
 import { SignIns } from "./sign-ins.ts";
-import { layerStoreBytes } from "./store-bytes.ts";
 import { layerTailLogging } from "./tail.ts";
 import { layerTraceExport, layerTracer } from "./telemetry.ts";
 import { layerUiConfiguration } from "./ui.ts";
 import type { UiConfiguration } from "./ui.ts";
-import { ByteStoreMaker, layerUploads } from "./uploads/uploads.ts";
+import { layerUploadSettings } from "./upload-settings.ts";
 
 /** iirc's version, which `iirc --version` prints and the Daemon logs as it starts. */
 export const version = "0.0.0";
@@ -183,8 +182,8 @@ const runtimeFirstToStop = (options: DaemonOptions) =>
 
 /**
  * Everything but the API's HTTP: the data directory held, the Journal, the Vault, the
- * Transport, the Runtime, the Timeline store and its projector, the Uploads and their link
- * listener, the keys, and the sign-ins. Each is opened only once the directory is held.
+ * Transport, the Runtime, the Timeline store and its projector, the uploads package and its
+ * link listener, the keys, and the sign-ins. Each is opened only once the directory is held.
  * @param options - The data directory and the Transport's options.
  * @returns The core.
  */
@@ -222,20 +221,25 @@ const layerCore = (options: DaemonOptions) => {
     )
   );
 
-  // The Uploads keep their bytes in the bucket the options name, and the link listener
-  // follows the options, binding while Uploads are on.
+  // The Uploads keep a row each in a database of their own and their bytes in a directory
+  // beside it, under the settings the options give, and the link listener follows the
+  // settings, binding while Uploads are on and it has an address.
   const uploads = layerLinkListener.pipe(
-    Layer.provideMerge(layerUploads(dataDir)),
-    Layer.provide(Layer.merge(Layer.succeed(ByteStoreMaker, makeS3ByteStore), platform))
+    Layer.provideMerge(layerUploads),
+    Layer.provide(
+      Layer.merge(
+        layerStore.pipe(Layer.provide(platform)),
+        SqliteClient.layer({ filename: `${dataDir}/uploads.sqlite` })
+      )
+    ),
+    Layer.provideMerge(layerUploadSettings(dataDir))
   );
 
-  // The Uploads claim and release the bytes in the store, so two of one hash never cross.
   // The `ui` options are folded from the Journal's Changes, beside the Runtime, and so are
-  // the Uploads, and the aways marked when no Frontend is open. The options beyond `ui` are folded before it starts, since
-  // it spares the Credentials they name, even as it finishes a removal cut short.
-  const owned = Layer.mergeAll(timelines, layerUiConfiguration, uploads, layerAwayWhenClosed).pipe(
-    Layer.provideMerge(layerStoreBytes)
-  );
+  // the aways marked when no Frontend is open. The options beyond `ui` are folded before
+  // the Runtime starts, since it spares the Credentials they name, even as it finishes a
+  // removal cut short, and the Uploads' settings read them.
+  const owned = Layer.mergeAll(timelines, layerUiConfiguration, uploads, layerAwayWhenClosed);
 
   const runtime = runtimeFirstToStop(options).pipe(
     Layer.provideMerge(layerOwnerConfiguration),

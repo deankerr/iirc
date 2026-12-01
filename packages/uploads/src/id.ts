@@ -1,4 +1,13 @@
 /**
+ * An Upload's id, drawn from Effect's `Random`.
+ *
+ * @packageDocumentation
+ */
+import { Effect, Random } from "effect";
+
+import { UploadId } from "./contract.ts";
+
+/**
  * How many random bytes make an Upload's id: 80 bits. The id is all that makes a link
  * unguessable, since the Link listener asks for nothing else.
  */
@@ -38,9 +47,10 @@ export const encodeUploadId = (bytes: Uint8Array): string => {
   return text;
 };
 
-/**
- * Whether text has the shape of an Upload's id.
- * @param text - Any text, such as a path segment.
- * @returns True when it is sixteen characters of the alphabet.
- */
-export const isUploadId = (text: string): boolean => /^[0-9a-hjkmnp-tv-z]{16}$/u.test(text);
+/** A new id, from `idBytes` bytes of Effect's `Random`. */
+export const makeUploadId: Effect.Effect<UploadId> = Effect.map(
+  Effect.forEach(Array.from({ length: idBytes }), () =>
+    Random.nextIntBetween(0, 256, { halfOpen: true })
+  ),
+  (bytes) => UploadId.make(encodeUploadId(Uint8Array.from(bytes)))
+);

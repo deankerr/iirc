@@ -35,9 +35,8 @@ export type Sequence = typeof Sequence.Type;
 
 /**
  * Something the Owner altered that no Client takes in, or that the Daemon altered on the
- * Owner's behalf. The Journal knows nothing of which options exist, nor what an Upload's
- * fields mean: the Daemon parses them by the contract's Schemas before it journals them,
- * and folds the Changes.
+ * Owner's behalf. The Journal knows nothing of which options exist: the Daemon parses them
+ * by the contract's Schemas before it journals them, and folds the Changes.
  *
  * Options are each the whole value of one option, so applying one twice is applying it
  * once and the latest for an option wins (ADR 0015):
@@ -48,23 +47,16 @@ export type Sequence = typeof Sequence.Type;
  *   `storage.s3.bucket`.
  * - `OptionUnset`: an option under another root back to its default, or to none.
  *
- * An Upload's Changes are records keyed by its id instead (ADR 0016):
- *
- * - `Uploaded`: an Upload was kept. Its `id`, the `name` it was given, if any, the
- *   `safeName` its link uses, the `type` read from its bytes, their `size` and SHA-256
- *   `hash`, and `at`, when it was uploaded, since an Entry carries no time of its own.
- * - `Renamed`: an earlier `Uploaded`'s Upload was given a new `name`, with the `safeName`
- *   made from it, at `at`. Its link's id is unchanged, so links already said still work.
- * - `Deleted`: an earlier `Uploaded`'s Upload was deleted at `at`, `why` says by whom: the
- *   `owner`, or the Daemon on the Owner's behalf once it `expired`. Its record stays, and its
- *   hold on its bytes is released.
- *
  * A Timeline no Client can name, a detached Direct Message Timeline or one a removed
  * Network kept, is marked by a Change keyed by its id and the Network it is one of, which
  * the Timelines projection folds and no Client steps (ADR 0018):
  *
  * - `TimelineRead`: the Owner has read the Timeline up to the instant `read`.
  * - `TimelineClosed`: the Owner closed the Timeline.
+ *
+ * `Uploaded`, `Renamed` and `Deleted` are no longer written: an Upload is a row the uploads
+ * package keeps (ADR 0026). A Journal made before that still holds them, so they decode, and
+ * nothing folds them.
  */
 export const Change = Schema.TaggedUnion({
   Deleted: { at: Instant, id: Schema.String, why: Schema.Literals(["owner", "expired"]) },

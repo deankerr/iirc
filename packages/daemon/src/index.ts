@@ -26,12 +26,6 @@ export type { Progress, ProjectorStatus } from "./projector.ts";
 
 export { DataDirectoryFailed, DataDirectoryLocked, holdDataDirectory } from "./lock.ts";
 
-export { ByteStoreMaker, Uploads, layerUploads } from "./uploads/uploads.ts";
-
-export { StoreBytes, layerStoreBytes } from "./store-bytes.ts";
-
-export { layerLinkListener } from "./link-listener.ts";
-
 export { Following, layerAwayWhenClosed } from "./away-when-closed.ts";
 
 export { Tail, layerTail, layerTailLogging, tailCapacity } from "./tail.ts";

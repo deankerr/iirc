@@ -21,7 +21,6 @@ export {
   TailGroup,
   TimelinesGroup,
   UiGroup,
-  UploadsGroup,
 } from "./api.ts";
 
 export {
@@ -41,12 +40,6 @@ export {
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
-  UnknownUpload,
-  UploadTooLarge,
-  UploadUnreadable,
-  UploadsOff,
-  StoreFull,
-  StoreUnavailable,
   VaultFailed,
 } from "./errors.ts";
 
@@ -251,20 +244,27 @@ export {
 export type { OwnerOptionValue } from "./options.ts";
 
 export {
+  SafeName,
+  StorageHealth,
+  StorageUnavailable,
+  StoreProbe,
+  UnknownUpload,
   Upload,
   UploadId,
+  UploadKind,
   UploadName,
   UploadPage,
-  UploadDeleted,
-  UploadDeletedWhy,
-  UploadQuery,
-  UploadRename,
-  UploadsAfter,
-  UploadsEvent,
+  UploadRefused,
+  UploadsCursor,
+  UploadsGroup,
+  UploadsOff,
   UploadsQuery,
   UploadsStatus,
+  UploadSort,
+  UploadTooLarge,
+  pageLimit,
   uploadNameMaxLength,
-} from "./uploads.ts";
+} from "@iirc/uploads/contract";
 
 export {
   TailDaemon,

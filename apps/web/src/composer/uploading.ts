@@ -9,7 +9,6 @@
  *
  * @packageDocumentation
  */
-import type { Upload } from "@iirc/api";
 import type { Place } from "@iirc/frontend/composer";
 import {
   anchorAdded,
@@ -24,6 +23,7 @@ import {
 } from "@iirc/frontend/uploading";
 import type { AddedFile, Readiness, UploadingEvent } from "@iirc/frontend/uploading";
 import { thumbnailed } from "@iirc/frontend/uploads";
+import type { Upload } from "@iirc/frontend/uploads";
 import { Effect, Random, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
@@ -387,7 +387,7 @@ export const renameKept = runtime
 
         const answer = yield* sendEdit(registry, stage.upload.id, { name, of: "Rename" });
 
-        if (answer._tag === "Done") {
+        if (answer._tag === "Done" && answer.upload !== undefined) {
           relinked(registry, key, answer.upload);
         } else if (answer._tag === "Failed") {
           happened(registry, { _tag: "RenameFailed", failure: answer.failure, key });

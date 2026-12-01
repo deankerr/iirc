@@ -6,16 +6,10 @@
  *
  * @packageDocumentation
  */
-import {
-  JournalFailed,
-  StoreFull,
-  StoreUnavailable,
-  Upload,
-  UploadsOff,
-  UploadTooLarge,
-} from "@iirc/api";
-import type { OwnerOptionName } from "@iirc/api";
+import { StorageUnavailable, Upload, UploadRefused, UploadsOff, UploadTooLarge } from "@iirc/api";
 import type { UploadFailure } from "@iirc/frontend/uploading";
+import { uploadOf } from "@iirc/frontend/uploads";
+import type { Upload as ListedUpload } from "@iirc/frontend/uploads";
 import { Context, Data, Effect, Option, Schema } from "effect";
 
 /** What the Daemon sent back: its status and its body, as text. */
@@ -103,8 +97,8 @@ export const uploadUrl = (name: string): string =>
  * - `SignedOut`: the Daemon refused the sign-in.
  */
 export type Answer =
-  | { readonly _tag: "Kept"; readonly upload: Upload }
-  | { readonly _tag: "Off"; readonly missing: readonly OwnerOptionName[] }
+  | { readonly _tag: "Kept"; readonly upload: ListedUpload }
+  | { readonly _tag: "Off"; readonly missing: readonly string[] }
   | { readonly _tag: "Failed"; readonly failure: UploadFailure }
   | { readonly _tag: "SignedOut" };
 
@@ -112,7 +106,7 @@ const decodeUpload = Schema.decodeUnknownOption(Schema.fromJsonString(Upload));
 
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Union([UploadsOff, UploadTooLarge, StoreFull, StoreUnavailable, JournalFailed])
+    Schema.Union([UploadsOff, UploadTooLarge, UploadRefused, StorageUnavailable])
   )
 );
 
@@ -133,7 +127,7 @@ export const answerOf = (sent: Sent): Answer => {
   if (sent.status === 200) {
     return Option.match(decodeUpload(sent.body), {
       onNone: (): Answer => ({ _tag: "Failed", failure: { _tag: "Unexpected" } }),
-      onSome: (upload): Answer => ({ _tag: "Kept", upload }),
+      onSome: (upload): Answer => ({ _tag: "Kept", upload: uploadOf(upload) }),
     });
   }
 
@@ -146,7 +140,7 @@ export const answerOf = (sent: Sent): Answer => {
     onSome: (refusal): Answer => {
       switch (refusal._tag) {
         case "UploadsOff": {
-          return { _tag: "Off", missing: refusal.missing };
+          return { _tag: "Off", missing: refusal.unsetOptions };
         }
 
         case "UploadTooLarge": {
@@ -156,16 +150,13 @@ export const answerOf = (sent: Sent): Answer => {
           };
         }
 
-        case "StoreFull": {
-          return { _tag: "Failed", failure: { _tag: "StoreFull", maxTotal: refusal.maxTotal } };
+        // The Composer has no words for a file the Daemon will not host yet.
+        case "UploadRefused": {
+          return { _tag: "Failed", failure: { _tag: "Unexpected" } };
         }
 
-        case "StoreUnavailable": {
+        case "StorageUnavailable": {
           return { _tag: "Failed", failure: { _tag: "StoreUnavailable" } };
-        }
-
-        case "JournalFailed": {
-          return { _tag: "Failed", failure: { _tag: "JournalFailed" } };
         }
 
         default: {

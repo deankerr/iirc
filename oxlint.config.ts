@@ -269,8 +269,8 @@ const coreFence: OxlintOverride[] = [
       production,
       adapters,
       ours(
-        ["@iirc/client", "@iirc/protocol/*", "@iirc/timelines"],
-        "`@iirc/api` is the contract alone: it never imports the Runtime or an adapter."
+        ["@iirc/client", "@iirc/protocol/*", "@iirc/timelines", "@iirc/uploads/contract"],
+        "`@iirc/api` is the contract alone: it never imports the Runtime or an adapter, and takes Uploads' contract from `@iirc/uploads/contract`."
       )
     ),
   })),

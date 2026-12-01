@@ -178,8 +178,8 @@ describe("detectKind attachments", () => {
     expect(kind).toMatchObject({
       extension: "bin",
       extensions: [],
-      family: "file",
       inline: false,
+      kind: "file",
       type: "application/octet-stream",
     });
   });
@@ -189,8 +189,8 @@ describe("detectKind text", () => {
   it("reads plain text as inline text", () => {
     expect(detectKind(utf8("hello, wörld\n\tline two\r\n\f"))).toMatchObject({
       extension: "txt",
-      family: "text",
       inline: true,
+      kind: "text",
       type: "text/plain; charset=utf-8",
     });
   });

@@ -1,4 +1,4 @@
-import { TimelineId, Upload } from "@iirc/api";
+import { TimelineId } from "@iirc/api";
 import { Schema } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -27,6 +27,7 @@ import {
   uploaded,
 } from "./uploading.ts";
 import type { AddedFile, Readiness, Uploading, UploadingEvent } from "./uploading.ts";
+import { Upload } from "./uploads.ts";
 
 const place: Place = Schema.decodeSync(TimelineId)("00000000000002-00000000-00000000");
 const elsewhere: Place = Schema.decodeSync(TimelineId)("00000000000003-00000000-00000000");
@@ -109,7 +110,6 @@ const edited = (
 const uploadOf = (key: string, link: string | null, name = `${key}.png`) =>
   Schema.decodeSync(Upload)({
     at: 1_700_000_000_000,
-    hash: "0".repeat(64),
     id: key.replaceAll(/[ilou]/gu, "x").padEnd(16, "0"),
     link,
     name,
@@ -562,7 +562,7 @@ describe("adding files", () => {
       ...arrived(
         0,
         [file("a")],
-        { _tag: "Off", maxSize: 100, missing: ["storage.s3.bucket", "uploads.publicUrl"] },
+        { _tag: "Off", unsetOptions: ["storage.s3.bucket", "uploads.publicUrl"] },
         place
       )
     );
@@ -576,12 +576,7 @@ describe("adding files", () => {
   it("lets the note go once files are added while uploads are on", () => {
     const state = fold(
       initialUploading,
-      ...arrived(
-        0,
-        [file("a")],
-        { _tag: "Off", maxSize: 100, missing: ["uploads.publicUrl"] },
-        place
-      ),
+      ...arrived(0, [file("a")], { _tag: "Off", unsetOptions: ["uploads.publicUrl"] }, place),
       ...arrived(0, [file("b")], { _tag: "On", maxSize: 100 }, place)
     );
 

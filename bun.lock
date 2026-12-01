@@ -79,6 +79,7 @@
         "@iirc/client": "workspace:*",
         "@iirc/protocol": "workspace:*",
         "@iirc/timelines": "workspace:*",
+        "@iirc/uploads": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -118,6 +119,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
+        "@effect/sql-sqlite-bun": "catalog:",
         "@iirc/api": "workspace:*",
         "@iirc/byte-store": "workspace:*",
         "@iirc/byte-store-s3": "workspace:*",
@@ -130,13 +132,13 @@
         "@iirc/timeline-store-sqlite": "workspace:*",
         "@iirc/timelines": "workspace:*",
         "@iirc/transport-bun": "workspace:*",
+        "@iirc/uploads": "workspace:*",
         "@iirc/vault-file": "workspace:*",
         "effect": "catalog:",
         "entities": "8.1.0",
       },
       "devDependencies": {
         "@effect/vitest": "catalog:",
-        "playwright": "1.65.0",
         "vitest": "catalog:",
       },
     },
@@ -271,10 +273,13 @@
       "name": "@iirc/uploads",
       "version": "0.0.0",
       "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@effect/sql-sqlite-bun": "catalog:",
         "@iirc/client": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@effect/vitest": "catalog:",
         "vitest": "catalog:",
       },
     },

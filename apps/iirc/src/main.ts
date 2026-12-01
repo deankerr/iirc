@@ -125,6 +125,12 @@ const daemon = Command.make(
             );
           }
 
+          case "SqlError": {
+            return failed(
+              `Could not open the uploads database in ${directory}/uploads.sqlite: ${error.message}`
+            );
+          }
+
           case "DecodersMissing": {
             return failed(
               `This runtime cannot decode ${error.missing.join(", ")}, so it would read the journal incorrectly.`

@@ -12,7 +12,7 @@
  *
  * @packageDocumentation
  */
-import type { OwnerOptionName, Upload, UploadsStatus } from "@iirc/api";
+import type { UploadsStatus } from "@iirc/api";
 import type { Aliases } from "@iirc/api/ui";
 
 import { typesCredential } from "./commands.ts";
@@ -20,7 +20,7 @@ import { draftOf, filesTextOf, linesOf, withFilesText } from "./composer.ts";
 import type { Composers, Place } from "./composer.ts";
 import { plainOf } from "./formatting.ts";
 import { sizeText } from "./uploads.ts";
-import type { EditFailure } from "./uploads.ts";
+import type { EditFailure, Upload } from "./uploads.ts";
 
 /** A file the Owner added, as the runtime names and reads it. */
 export interface AddedFile {
@@ -96,7 +96,7 @@ export interface Pending extends AddedFile {
  */
 export interface Uploading {
   readonly pending: readonly Pending[];
-  readonly notes: ReadonlyMap<Place, readonly OwnerOptionName[]>;
+  readonly notes: ReadonlyMap<Place, readonly string[]>;
   readonly held: ReadonlySet<Place>;
 }
 
@@ -145,7 +145,7 @@ export type UploadingEvent =
       readonly total: number;
     }
   | { readonly _tag: "Failed"; readonly key: string; readonly failure: UploadFailure }
-  | { readonly _tag: "Off"; readonly key: string; readonly missing: readonly OwnerOptionName[] }
+  | { readonly _tag: "Off"; readonly key: string; readonly missing: readonly string[] }
   | { readonly _tag: "Dropped"; readonly key: string }
   | { readonly _tag: "HeldBack"; readonly place: Place }
   | { readonly _tag: "NoteDismissed"; readonly place: Place }
@@ -193,13 +193,13 @@ export const failureOf = (file: Pick<Pending, "stage">): UploadFailure | undefin
  * @param place - The composer's place.
  * @returns The options not set, or none.
  */
-export const noteIn = (state: Uploading, place: Place): readonly OwnerOptionName[] | undefined =>
+export const noteIn = (state: Uploading, place: Place): readonly string[] | undefined =>
   state.notes.get(place);
 
 const withNote = (
   state: Uploading,
   place: Place,
-  missing: readonly OwnerOptionName[] | undefined
+  missing: readonly string[] | undefined
 ): Uploading => {
   const notes = new Map(state.notes);
 
@@ -289,7 +289,7 @@ const checked = (state: Uploading, keys: readonly string[], readiness: Readiness
     };
 
     for (const place of places) {
-      after = withNote(after, place, readiness.missing);
+      after = withNote(after, place, readiness.unsetOptions);
     }
 
     return after;
@@ -833,7 +833,7 @@ const listed = (names: readonly string[]): string => {
  * @param missing - The options not set.
  * @returns The note.
  */
-export const offNote = (missing: readonly OwnerOptionName[]): string => {
+export const offNote = (missing: readonly string[]): string => {
   if (missing.length === 0) {
     return "Uploads are off.";
   }

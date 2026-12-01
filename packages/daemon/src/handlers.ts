@@ -30,12 +30,7 @@ import {
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
-  UnknownUpload,
-  UploadTooLarge,
-  UploadUnreadable,
-  UploadsOff,
-  StoreFull,
-  StoreUnavailable,
+  StorageUnavailable,
   VaultFailed,
   ownerValueKept,
   windowLimit,
@@ -48,8 +43,7 @@ import type {
   TailEvent,
   TimelineChangesEvent,
   UiEvent,
-  Upload,
-  UploadsEvent,
+  UploadId,
   WindowQuery,
 } from "@iirc/api";
 import { IntentId } from "@iirc/client";
@@ -62,6 +56,7 @@ import type { VaultFailed as RuntimeVaultFailed } from "@iirc/runtime/vault";
 import { TimelineStore } from "@iirc/timeline-store";
 import type { Anchor, Changed, Item, TimelineStoreFailed, Window } from "@iirc/timeline-store";
 import type { Position, TimelineId } from "@iirc/timelines";
+import { Uploads } from "@iirc/uploads";
 import {
   ByteSize,
   Context,
@@ -104,10 +99,6 @@ import type { SignInsUnwritable } from "./sign-ins.ts";
 import { Tail } from "./tail.ts";
 import { UiConfiguration, parseUiValue, uiValueJson } from "./ui.ts";
 import type { UiChangedSince } from "./ui.ts";
-import { saidOf } from "./uploads/said.ts";
-import { servedUpload } from "./uploads/serving.ts";
-import { Uploads } from "./uploads/uploads.ts";
-import type { Shown } from "./uploads/uploads.ts";
 import {
   channelHeader,
   dropped,
@@ -1358,30 +1349,6 @@ const credentials = HttpApiBuilder.group(
 );
 
 /**
- * An Upload as the wire carries it.
- * @param shown - Its record, its link while there is a public URL, and whether it is missing.
- * @param said - The Messages of ours that hold its link, newest first.
- * @returns The wire form.
- */
-const upload = ({ link, missing, record }: Shown, said: readonly Item[]): Upload => ({
-  at: record.at,
-  hash: record.hash,
-  id: record.id,
-  link: link ?? null,
-  safeName: record.safeName,
-  said: said.map(timelineItem),
-  size: record.size,
-  type: record.type,
-  ...(record.name !== undefined && { name: record.name }),
-  ...(record.renamedAt !== undefined && { renamedAt: record.renamedAt }),
-  ...(record.deleted !== undefined && { deleted: record.deleted }),
-  ...(missing && { missing: true }),
-});
-
-const storeUnavailable = (error: { readonly reason: string }) =>
-  new StoreUnavailable({ reason: error.reason });
-
-/**
  * Whether a request is an upload, whose body only its handler reads.
  * @param request - The request.
  * @returns Whether it is.
@@ -1389,160 +1356,106 @@ const storeUnavailable = (error: { readonly reason: string }) =>
 const isUpload = (request: HttpServerRequest.HttpServerRequest) =>
   request.method === "POST" && request.url.split("?")[0] === "/api/uploads";
 
+/**
+ * The attributes of a span about one Upload.
+ * @param id - The Upload.
+ * @returns The span's options.
+ */
+const about = (id: UploadId) => ({ attributes: { "upload.id": id } });
+
 // An upload's body is read by its handler alone, as a stream, which no limit but
-// `uploads.maxSize` bounds. A body with no bytes, however it was sent, is refused. An upload in flight when the Daemon begins to stop is cut off, so it
-// never holds up serving's stop.
+// `uploads.maxSize` bounds. An upload in flight when the Daemon begins to stop is cut off,
+// so it never holds up serving's stop. Each request is a span of its own inside the one
+// the server makes, named for what it does and carrying the Upload it is about.
 const uploads = HttpApiBuilder.group(
   DaemonApi,
   "uploads",
   Effect.fn(function* (handlers) {
     const held = yield* Uploads;
-    const store = yield* TimelineStore;
 
-    // An Upload with where it was said, read from the Timelines as they are now.
-    const said = (shown: Shown) =>
-      saidOf(store, shown.record.id).pipe(
-        Effect.map((items) => upload(shown, items)),
-        Effect.mapError(timelinesFailed)
-      );
+    return (
+      handlers
+        .handleRaw("upload", ({ query, request }) =>
+          Effect.gen(function* () {
+            const stopping = yield* Stopping;
 
-    return handlers
-      .handleRaw("upload", ({ query, request }) =>
-        Effect.gen(function* () {
-          const stopping = yield* Stopping;
+            // A request with no body at all, as an empty one may come, has no stream to read,
+            // so it is an empty upload rather than a failure of the stream.
+            const body =
+              request.source instanceof Request && request.source.body === null
+                ? Stream.empty
+                : request.stream.pipe(Stream.orDie);
 
-          // A request with no body at all, as an empty one may come, has no stream to read,
-          // so it is an empty Upload rather than a failure of the stream.
-          const body =
-            request.source instanceof Request && request.source.body === null
-              ? Stream.empty
-              : request.stream.pipe(Stream.orDie);
+            // The upload runs in a fiber of its own, so that cutting it off never waits for it:
+            // a store write whose body is fully read cannot be stopped, and nothing bounds how
+            // long the store takes to answer it. Its interruption is forked off, so neither this
+            // answer nor serving's stop nor any Layer's closing awaits it.
+            const fiber = yield* Effect.forkDetach(
+              held.upload(body, Option.fromUndefinedOr(query.name))
+            );
 
-          // The upload runs in a fiber of its own, so that cutting it off never waits for it:
-          // a store write whose body is fully read cannot be stopped, and nothing bounds how
-          // long the store takes to answer it. Its interruption is forked off, so neither this
-          // answer nor serving's stop nor any Layer's closing awaits it. What it staged may
-          // outlive the process, which is fine, since staging is cleared at start.
-          const fiber = yield* Effect.forkDetach(held.upload(body, query.name));
+            const stopped = Effect.andThen(
+              stopping,
+              Effect.fail(new StorageUnavailable({ reason: "the daemon is stopping" }))
+            );
 
-          const stopped = Effect.andThen(
-            stopping,
-            Effect.fail(new StoreUnavailable({ reason: "the daemon is stopping" }))
-          );
-
-          // Its id was drawn just now, so no Message has said it yet.
-          return upload(
-            yield* Effect.raceFirst(Fiber.join(fiber), stopped).pipe(
+            const kept = yield* Effect.raceFirst(Fiber.join(fiber), stopped).pipe(
               Effect.onExit((exit) =>
                 Exit.isSuccess(exit) ? Effect.void : Effect.forkDetach(Fiber.interrupt(fiber))
               )
-            ),
-            []
-          );
-        }).pipe(
-          Effect.catchTags({
-            BodyTooLarge: (error) => Effect.fail(new UploadTooLarge({ maxSize: error.maxSize })),
-            ByteStoreUnavailable: (error) => Effect.fail(storeUnavailable(error)),
-            EmptyUpload: () =>
-              Effect.fail(
-                new InvalidRequest({
-                  issues: [{ message: "An upload must have at least one byte", path: ["payload"] }],
-                })
-              ),
-            JournalFailed: (error) => Effect.fail(journalFailed(error)),
-            PastMaxTotal: (error) => Effect.fail(new StoreFull({ maxTotal: error.maxTotal })),
-            UnreadableImage: (error) =>
-              Effect.fail(new UploadUnreadable({ reason: error.reason, type: error.type })),
-            UploadsAreOff: (error) => Effect.fail(new UploadsOff({ missing: error.missing })),
-          })
-        )
-      )
-      .handle("list", ({ query }) =>
-        held.page(query.after, query.limit ?? windowLimit.default, query.deleted === "true").pipe(
-          Effect.flatMap(({ next, through, uploads: page }) =>
-            Effect.map(
-              // One at a time, as the store reads.
-              Effect.forEach(page, said, { concurrency: 1 }),
-              (uploads) => ({
-                more: next !== undefined,
-                next: next ?? null,
-                through,
-                uploads,
-              })
-            )
-          ),
-          Effect.catchTags({
-            NoSuchUpload: () =>
-              Effect.fail(
-                new InvalidRequest({
-                  issues: [{ message: "Does not match an upload", path: ["query", "after"] }],
-                })
-              ),
-          })
-        )
-      )
-      .handle("status", () => held.status)
-      .handle("changes", ({ headers, query }) =>
-        Effect.suspend(() => {
-          // As for News, the header comes with the URL first used, so it wins.
-          const after = headers["last-event-id"] ?? query.after;
+            );
 
-          // Each event is an Upload whole, as it is now, so a Frontend replaces what it holds,
-          // and the missing ones are whole too, with no id, as no Change made them so.
-          const changed = held.changes(after).pipe(
-            Stream.mapEffect(({ sequence, shown }) =>
-              Effect.map(said(shown), (data): UploadsEvent => ({
-                data,
-                event: "changed",
-                id: sequence,
-              }))
-            )
-          );
+            yield* Effect.annotateCurrentSpan({
+              "upload.id": kept.id,
+              "upload.size": kept.size,
+              "upload.type": kept.type,
+            });
 
-          const missing = held.missing.pipe(
-            Stream.map((ids): UploadsEvent => ({ data: { uploads: ids }, event: "missing" }))
-          );
-
-          return followed(Stream.merge(changed, missing), { data: {}, event: "heartbeat" });
-        })
-      )
-      .handle("read", ({ params }) =>
-        Effect.gen(function* () {
-          const found = yield* held.find(params.id);
-
-          return Option.isNone(found)
-            ? yield* new UnknownUpload({ id: params.id })
-            : yield* said(found.value);
-        })
-      )
-      .handleRaw("content", ({ params, request }) =>
-        held.open(params.id).pipe(
-          // Answered as the link listener answers them, safety headers, ranges and all.
-          Effect.flatMap((opened) => servedUpload(request, opened)),
-          Effect.catchTags({
-            ByteStoreUnavailable: (error) => Effect.fail(storeUnavailable(error)),
-            NoSuchUpload: () => Effect.fail(new UnknownUpload({ id: params.id })),
-          })
+            return kept;
+          }).pipe(
+            Effect.withSpan("api.uploads.upload", {
+              attributes: { "upload.name": query.name ?? "" },
+            })
+          )
         )
-      )
-      .handle("rename", ({ params, payload }) =>
-        held.rename(params.id, payload.name).pipe(
-          Effect.flatMap(said),
-          Effect.catchTags({
-            JournalFailed: (error) => Effect.fail(journalFailed(error)),
-            NoSuchUpload: () => Effect.fail(new UnknownUpload({ id: params.id })),
-          })
+        .handle("list", ({ query }) =>
+          held.list(query).pipe(
+            Effect.withSpan("api.uploads.list", {
+              attributes: {
+                "uploads.kind": query.kind ?? "",
+                "uploads.search": query.search ?? "",
+                "uploads.sort": query.sort ?? "newest",
+              },
+            })
+          )
         )
-      )
-      .handle("delete", ({ params }) =>
-        held.delete(params.id).pipe(
-          Effect.flatMap(said),
-          Effect.catchTags({
-            JournalFailed: (error) => Effect.fail(journalFailed(error)),
-            NoSuchUpload: () => Effect.fail(new UnknownUpload({ id: params.id })),
-          })
+        .handle("status", () => held.status.pipe(Effect.withSpan("api.uploads.status")))
+        .handle("storage", () => held.storage.pipe(Effect.withSpan("api.uploads.storage")))
+        .handle("get", ({ params }) =>
+          held.get(params.id).pipe(Effect.withSpan("api.uploads.get", about(params.id)))
         )
-      );
+        .handle("rename", ({ params, payload }) =>
+          held.rename(params.id, payload.name).pipe(
+            Effect.withSpan("api.uploads.rename", {
+              attributes: { "upload.id": params.id, "upload.name": payload.name },
+            })
+          )
+        )
+        .handle("delete", ({ params }) =>
+          held.delete(params.id).pipe(Effect.withSpan("api.uploads.delete", about(params.id)))
+        )
+        // Answered as the link listener answers them, safety headers, ranges and all.
+        .handleRaw("file", ({ params, request }) =>
+          held
+            .serve(params.id, "file", request.headers)
+            .pipe(Effect.withSpan("api.uploads.file", about(params.id)))
+        )
+        .handleRaw("thumbnail", ({ params, request }) =>
+          held
+            .serve(params.id, "thumbnail", request.headers)
+            .pipe(Effect.withSpan("api.uploads.thumbnail", about(params.id)))
+        )
+    );
   })
 );
 
@@ -1608,19 +1521,18 @@ const bodyLimit = HttpRouter.middleware(
   { global: true }
 );
 
-// `/api/uploads/<id>/content`.
-const contentPath = /^\/api\/uploads\/[^/]+\/content$/u;
+// `/api/uploads/<id>/file` and `/api/uploads/<id>/thumbnail`.
+const servedPath = /^\/api\/uploads\/[^/]+\/(?:file|thumbnail)$/u;
 
 // An Upload's bytes the store could not give are never kept by a cache, as at an Upload's
-// link. The contract's errors carry no headers, so this is set on
-// the way out.
-const contentUnavailable = HttpRouter.middleware(
+// link. The contract's errors carry no headers, so this is set on the way out.
+const servedUnavailable = HttpRouter.middleware(
   (app) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const response = yield* app;
 
-      return response.status === 503 && contentPath.test(request.url.split("?")[0] ?? "")
+      return response.status === 503 && servedPath.test(request.url.split("?")[0] ?? "")
         ? HttpServerResponse.setHeader(response, "cache-control", "no-store")
         : response;
     }),
@@ -1650,5 +1562,5 @@ export const ApiHandlers = Layer.mergeAll(
 export const ApiRoutes = HttpApiBuilder.layer(DaemonApi).pipe(
   Layer.provide(ApiHandlers),
   Layer.merge(bodyLimit),
-  Layer.merge(contentUnavailable)
+  Layer.merge(servedUnavailable)
 );

@@ -16,10 +16,8 @@ export type Wanted =
   | { readonly _tag: "Part"; readonly start: number; readonly end: number }
   | { readonly _tag: "Unsatisfiable" };
 
-/** The parts of a request what it wants is read from, its header names in lower case. */
-export interface Asking {
-  readonly headers: Readonly<Record<string, string | undefined>>;
-}
+/** A request's headers, their names in lower case. */
+export type RequestHeaders = Readonly<Record<string, string | undefined>>;
 
 const whole: Wanted = { _tag: "Whole" };
 
@@ -58,40 +56,6 @@ const oneRangeOf = (header: string | undefined) => {
 };
 
 /**
- * A range of bytes that starts at a position: up to but not including `end`, as `Blob.slice`
- * takes it, or without `end`, to the end, whatever it is.
- */
-export interface StartingRange {
-  readonly start: number;
-  readonly end?: number;
-}
-
-/**
- * The one range a `Range` asks for when it starts at a position, for bytes of a size not
- * known: `bytes=N-` or `bytes=N-M`. A suffix range, several ranges, another unit, an end
- * before its start, and a header that does not parse each ask for nothing, as RFC 9110 allows.
- * @param header - The header, if there is one.
- * @returns The range, or nothing.
- */
-export const startingRangeOf = (header: string | undefined): StartingRange | undefined => {
-  const range = oneRangeOf(header);
-
-  if (range === undefined || range.first === "") {
-    return undefined;
-  }
-
-  const start = Number(range.first);
-
-  if (range.last === "") {
-    return { start };
-  }
-
-  const last = Number(range.last);
-
-  return last < start ? undefined : { end: last + 1, start };
-};
-
-/**
  * What a `Range` asks of bytes of a size. A range of another unit, one that does not parse,
  * and several ranges are each answered as if no range were asked, as RFC 9110 allows.
  * @param header - The header, if there is one.
@@ -126,12 +90,12 @@ const rangeOf = (header: string | undefined, size: number): Wanted => {
 
 /**
  * What a `GET` or `HEAD` of bytes wants.
- * @param asking - The request.
+ * @param headers - The request's headers.
  * @param tag - The bytes' entity tag, strong, which never changes.
  * @param size - How many bytes there are.
  * @returns What it wants.
  */
-export const wantedOf = ({ headers }: Asking, tag: string, size: number): Wanted => {
+export const wantedOf = (headers: RequestHeaders, tag: string, size: number): Wanted => {
   const ifNoneMatch = headers["if-none-match"];
 
   if (ifNoneMatch !== undefined && holds(ifNoneMatch, tag)) {

@@ -115,7 +115,7 @@ describe(safeName, () => {
     expect(name).toBe("doc.bin");
   });
 
-  it("names a file with no name by its family", () => {
+  it("names a file with no name by its kind", () => {
     expect(safeName(undefined, png)).toBe("image.png");
     expect(safeName("", mp4)).toBe("video.mp4");
     expect(safeName(undefined, ogg)).toBe("audio.ogg");

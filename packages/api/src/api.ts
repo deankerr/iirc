@@ -7,6 +7,7 @@
  */
 import { NetworkConfiguration } from "@iirc/client";
 import { TimelineId } from "@iirc/timelines";
+import { UploadsGroup } from "@iirc/uploads/contract";
 import { Context, Schema } from "effect";
 import {
   HttpApi,
@@ -35,12 +36,6 @@ import {
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
-  UnknownUpload,
-  UploadTooLarge,
-  UploadUnreadable,
-  UploadsOff,
-  StoreFull,
-  StoreUnavailable,
   VaultFailed,
 } from "./errors.ts";
 import { Unwell, Well } from "./health.ts";
@@ -99,16 +94,6 @@ import {
 } from "./schemas.ts";
 import { TailEvent, TailRead } from "./tail.ts";
 import { UiInForce, UiOptionName } from "./ui.ts";
-import {
-  Upload,
-  UploadId,
-  UploadPage,
-  UploadQuery,
-  UploadRename,
-  UploadsEvent,
-  UploadsQuery,
-  UploadsStatus,
-} from "./uploads.ts";
 
 /**
  * How the API parses a request: a key nothing reads, such as a misspelt field of a
@@ -390,66 +375,6 @@ export class OptionsGroup extends HttpApiGroup.make("options")
   .middleware(Authorization) {}
 
 /**
- * Uploads: a file's bytes as the raw body, with no multipart, whatever its `Content-Type`,
- * which is never read, kept and recorded, and answered with its record and link; the
- * Uploads, newest first, a page at a time; one Upload by its id, and its bytes, on the
- * API's own origin with the link's safety headers; renaming and deleting one; whether
- * Uploads are on; and their Changes, as Server-Sent Events from just after `after` or `Last-Event-ID`, and then live.
- */
-export class UploadsGroup extends HttpApiGroup.make("uploads")
-  .add(
-    HttpApiEndpoint.post("upload", "/uploads", {
-      error: [
-        UploadsOff,
-        UploadTooLarge,
-        UploadUnreadable,
-        StoreFull,
-        StoreUnavailable,
-        JournalFailed,
-      ],
-      payload: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
-      query: UploadQuery,
-      success: Upload,
-    }),
-    HttpApiEndpoint.get("list", "/uploads", {
-      error: TimelinesFailed,
-      query: UploadsQuery,
-      success: UploadPage,
-    }),
-    HttpApiEndpoint.get("status", "/uploads/status", { success: UploadsStatus }),
-    HttpApiEndpoint.get("changes", "/uploads/changes", {
-      headers: { "last-event-id": Schema.optionalKey(After) },
-      query: { after: Schema.optionalKey(After) },
-      success: HttpApiSchema.StreamSse({
-        error: Schema.Union([JournalFailed, TimelinesFailed]),
-        events: UploadsEvent,
-      }),
-    }),
-    HttpApiEndpoint.get("read", "/uploads/:id", {
-      error: [UnknownUpload, TimelinesFailed],
-      params: { id: UploadId },
-      success: Upload,
-    }),
-    HttpApiEndpoint.get("content", "/uploads/:id/content", {
-      error: [UnknownUpload, StoreUnavailable],
-      params: { id: UploadId },
-      success: HttpApiSchema.StreamUint8Array({ contentType: "application/octet-stream" }),
-    }),
-    HttpApiEndpoint.patch("rename", "/uploads/:id", {
-      error: [UnknownUpload, JournalFailed, TimelinesFailed],
-      params: { id: UploadId },
-      payload: UploadRename,
-      success: Upload,
-    }),
-    HttpApiEndpoint.delete("delete", "/uploads/:id", {
-      error: [UnknownUpload, JournalFailed, TimelinesFailed],
-      params: { id: UploadId },
-      success: Upload,
-    })
-  )
-  .middleware(Authorization) {}
-
-/**
  * Links: the Daemon reads one, when asked, and answers what it found there. The answer
  * carries cache headers, so a browser asks again only once it expires. Since a read reaches an
  * address the caller picks, a sign-in counts only from the Daemon's own origin, as for a
@@ -533,7 +458,7 @@ export class DaemonApi extends HttpApi.make("iirc")
   .add(TimelinesGroup)
   .add(UiGroup)
   .add(OptionsGroup)
-  .add(UploadsGroup)
+  .add(UploadsGroup.middleware(Authorization))
   .add(LinksGroup)
   .add(CredentialsGroup)
   .add(TailGroup)
