@@ -57,6 +57,20 @@ const webp = (...chunks: readonly (readonly [string, number])[]) => {
   ]);
 };
 
+/**
+ * A WebP whose RIFF header declares it ends just after its last chunk's header, before
+ * that chunk's data.
+ * @param whole - A WebP whose last chunk holds 6 bytes.
+ * @returns The same bytes, declaring 6 fewer.
+ */
+const cutInside = (whole: Uint8Array) => {
+  const cut = new Uint8Array(whole);
+
+  new DataView(cut.buffer).setUint32(4, whole.length - 8 - 6, true);
+
+  return cut;
+};
+
 describe("whether an image is animated", () => {
   it.each([
     ["a GIF, whatever its frames", "image/gif", Uint8Array.from(ascii("GIF89a")), true],
@@ -81,6 +95,12 @@ describe("whether an image is animated", () => {
       true,
     ],
     ["a WebP with no ANIM chunk", "image/webp", webp(["VP8X", 10], ["VP8 ", 9]), false],
+    [
+      "a still WebP whose RIFF ends inside an ANIM chunk",
+      "image/webp",
+      cutInside(webp(["VP8 ", 9], ["ANIM", 6])),
+      false,
+    ],
     [
       "a still WebP followed by an ANIM chunk past the end its RIFF header declares",
       "image/webp",
