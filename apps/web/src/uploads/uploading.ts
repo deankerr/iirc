@@ -16,7 +16,7 @@
  */
 import type { Upload } from "@iirc/api";
 import type { Composers, Place } from "@iirc/frontend/composer";
-import { thumbnailed } from "@iirc/frontend/uploads";
+import { thumbnailed, uploadOf } from "@iirc/frontend/uploads";
 import { Effect, Queue, Random, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
@@ -27,6 +27,7 @@ import { cancelCompletion } from "../composer/completion-state.ts";
 import { composerState } from "../composer/composer-state.ts";
 import { composerInput } from "../composer/input.ts";
 import { signedOut } from "../options/atoms.ts";
+import { uploadsHappened } from "../options/uploads-state.ts";
 import { signedIn } from "../sign-in/atoms.ts";
 import {
   anchorAdded,
@@ -520,6 +521,8 @@ export const renameUpload = (registry: AtomRegistry.AtomRegistry, key: string, n
       stepped(registry, step, relink?.place, (at) =>
         relink === undefined ? at : relinkedAt(at, relink)
       );
+      // The Uploads list, if it holds this one, shows the name the Daemon answered with.
+      uploadsHappened(registry, { _tag: "Answered", upload: uploadOf(answer.upload) });
     } else {
       happened(registry, { _tag: "RenameFailed", failure: answer, key });
     }

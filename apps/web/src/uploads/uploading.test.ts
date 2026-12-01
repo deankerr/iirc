@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Authorization, DaemonApi, TimelineId, Upload } from "@iirc/api";
 import { draftOf, initialComposers, reduceComposers } from "@iirc/frontend/composer";
 import type { Place } from "@iirc/frontend/composer";
+import { initialUploads, uploadOf as listed } from "@iirc/frontend/uploads";
 import { Deferred, Duration, Effect, Fiber, Queue, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
@@ -12,6 +13,8 @@ import { TestClock } from "effect/testing";
 import { DaemonClient } from "../app/daemon-client.ts";
 import { setComposers } from "../composer/atoms.ts";
 import { composerState } from "../composer/composer-state.ts";
+import { uploadsState } from "../options/uploads-state.ts";
+import { signInState } from "../sign-in/atoms.ts";
 import { failureText, retryable, stallWindow } from "./model.ts";
 import { uploadingState } from "./state.ts";
 import { Uploader } from "./uploader.ts";
@@ -437,6 +440,36 @@ describe("a stalled upload", () => {
         same: { files: ["Failed"], stopped: true },
         still: { files: ["Failed"], stopped: true },
       });
+    })
+  );
+});
+
+describe("renaming a file kept", () => {
+  it.effect("renames it in the Uploads list too, when that list already holds it", () =>
+    Effect.gen(function* () {
+      const it = yield* page("look");
+      const id = "0123456789abcdef";
+
+      it.registry.set(signInState, { _tag: "SignedIn", signOut: { _tag: "Idle" } });
+      it.registry.set(uploadsState, {
+        ...initialUploads,
+        uploads: [listed(uploadOf(id, "cat.txt"))],
+      });
+
+      const adding = yield* it.run(
+        addFilesTo(it.registry, { anchor: 4, files: [fileOf("cat.txt")], place, text: "look" })
+      );
+
+      yield* Deferred.succeed((yield* it.sent).answer, keptAs(id, "cat.txt"));
+      yield* Fiber.join(adding);
+
+      const key = it.registry.get(uploadingState).pending[0]?.key ?? "";
+
+      yield* Fiber.join(yield* it.run(renameUpload(it.registry, key, "renamed.txt")));
+
+      expect(it.registry.get(uploadsState).uploads.map((one) => one.safeName)).toStrictEqual([
+        "renamed.txt",
+      ]);
     })
   );
 });
