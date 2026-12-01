@@ -58,7 +58,7 @@ export interface After {
 
 /** Which rows a page holds, and in what order. */
 interface Selection {
-  /** Text the name holds, whatever its ASCII case. */
+  /** Text the name holds, whatever its case. */
   readonly search: string | undefined;
   readonly kind: UploadKind | undefined;
   readonly sort: UploadSort;
@@ -86,8 +86,13 @@ const typesOf = (wanted: UploadKind) =>
 
 const namedTypes = knownKinds.filter((known) => known.kind !== "file").map((known) => known.type);
 
-// `LIKE` treats `%` and `_` as wildcards, so the Owner's text is escaped to match itself.
-const likePattern = (search: string) => `%${search.replaceAll(/[\\%_]/gu, (c) => `\\${c}`)}%`;
+/**
+ * Text as a search compares it: composed, as a safe name is, and in lower case, which
+ * `toLowerCase` does the same in every locale.
+ * @param text - The text.
+ * @returns It folded.
+ */
+const folded = (text: string) => text.normalize("NFC").toLowerCase();
 
 /** What the rows can be asked. A row that will not decode, or a failed read, is a defect. */
 interface Rows {
@@ -98,10 +103,17 @@ interface Rows {
   /** Gives a row a new name, answering it, or none when no row has the id. */
   readonly rename: (id: UploadId, name: SafeName) => Effect.Effect<Option.Option<Row>, SqlError>;
   readonly remove: (id: UploadId) => Effect.Effect<void, SqlError>;
-  /** Up to `limit` of the rows uploaded at or before `at`, the oldest first. */
-  readonly uploadedBy: (at: Instant, limit: number) => Effect.Effect<readonly Row[]>;
-  /** When the oldest row was uploaded, or none when there are no rows. */
-  readonly oldest: Effect.Effect<Option.Option<Instant>>;
+  /**
+   * Up to `limit` of the rows uploaded at or before `at`, the oldest first, after `after`
+   * when given.
+   */
+  readonly uploadedBy: (
+    at: Instant,
+    limit: number,
+    after: Row | undefined
+  ) => Effect.Effect<readonly Row[]>;
+  /** When the oldest row uploaded after `at` was uploaded, or none when there is none. */
+  readonly firstAfter: (at: Instant) => Effect.Effect<Option.Option<Instant>>;
   readonly usage: Effect.Effect<Usage>;
 }
 
@@ -155,6 +167,13 @@ export const makeRows = Effect.gen(function* () {
         Effect.orDie
       ),
 
+    firstAfter: (at) =>
+      sql`SELECT min(uploaded_at) AS uploaded_at FROM uploads WHERE uploaded_at > ${at}`.pipe(
+        Effect.flatMap((found) => Schema.decodeUnknownEffect(Oldest)(found[0])),
+        Effect.map(({ uploaded_at }) => Option.fromNullishOr(uploaded_at)),
+        Effect.orDie
+      ),
+
     insert: (row) =>
       sql`INSERT INTO uploads ${sql.insert({
         has_thumbnail: row.hasThumbnail ? 1 : 0,
@@ -165,26 +184,34 @@ export const makeRows = Effect.gen(function* () {
         uploaded_at: row.uploadedAt,
       })}`.pipe(Effect.asVoid),
 
-    oldest: sql`SELECT min(uploaded_at) AS uploaded_at FROM uploads`.pipe(
-      Effect.flatMap((found) => Schema.decodeUnknownEffect(Oldest)(found[0])),
-      Effect.map(({ uploaded_at }) => Option.fromNullishOr(uploaded_at)),
-      Effect.orDie
-    ),
-
     page: ({ after, kind, limit, search, sort }) => {
       const { column, descending } = orders[sort];
       const direction = sql.literal(descending ? "DESC" : "ASC");
       const beyond = sql.literal(descending ? "<" : ">");
 
+      const wanted = search === undefined || search === "" ? undefined : folded(search);
+
       const where = sql.and([
-        ...(search === undefined || search === ""
-          ? []
-          : [sql`name LIKE ${likePattern(search)} ESCAPE '\\'`]),
         ...(kind === undefined ? [] : [kindClause(kind)]),
         ...(after === undefined
           ? []
           : [sql`(${column}, id) ${beyond} (${after.key}, ${after.id})`]),
       ]);
+
+      // SQLite folds the case of ASCII only, so a search reads the rows the rest selects, in
+      // order, and keeps those whose name holds it whatever its case. Uploads are the Owner's
+      // own files, so this is a scan of a small table.
+      if (wanted !== undefined) {
+        return sql`
+          SELECT * FROM uploads WHERE ${where} ORDER BY ${column} ${direction}, id ${direction}
+        `.pipe(
+          Effect.flatMap(decoded),
+          Effect.map((found) =>
+            found.filter((row) => folded(row.name).includes(wanted)).slice(0, limit)
+          ),
+          Effect.orDie
+        );
+      }
 
       return sql`
         SELECT * FROM uploads WHERE ${where}
@@ -200,11 +227,18 @@ export const makeRows = Effect.gen(function* () {
         Effect.map((found) => Option.fromNullishOr(found[0]))
       ),
 
-    uploadedBy: (at, limit) =>
-      sql`
-        SELECT * FROM uploads WHERE uploaded_at <= ${at}
-        ORDER BY uploaded_at, id LIMIT ${limit}
-      `.pipe(Effect.flatMap(decoded), Effect.orDie),
+    uploadedBy: (at, limit, after) =>
+      (after === undefined
+        ? sql`
+            SELECT * FROM uploads WHERE uploaded_at <= ${at}
+            ORDER BY uploaded_at, id LIMIT ${limit}
+          `
+        : sql`
+            SELECT * FROM uploads
+            WHERE uploaded_at <= ${at} AND (uploaded_at, id) > (${after.uploadedAt}, ${after.id})
+            ORDER BY uploaded_at, id LIMIT ${limit}
+          `
+      ).pipe(Effect.flatMap(decoded), Effect.orDie),
 
     usage: sql`SELECT count(*) AS count, coalesce(sum(size), 0) AS bytes FROM uploads`.pipe(
       Effect.flatMap((found) => Schema.decodeUnknownEffect(Totals)(found[0])),

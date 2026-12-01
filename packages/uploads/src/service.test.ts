@@ -771,6 +771,125 @@ describe("an upload past its expiry", () => {
   );
 });
 
+describe("expiry while one upload cannot be deleted", () => {
+  const stuck = new Set<string>();
+
+  const store = Layer.effect(
+    UploadStore,
+    UploadStore.pipe(
+      Effect.map((memory) =>
+        UploadStore.of({
+          ...memory,
+          delete: (key) =>
+            stuck.has(key)
+              ? Effect.fail(new StoreUnavailable({ reason: "locked" }))
+              : memory.delete(key),
+        })
+      )
+    )
+  ).pipe(Layer.provide(layerMemoryStore()));
+
+  it.effect("still removes the others, and the one that failed once it can be", () =>
+    Effect.gen(function* () {
+      const first = yield* upload("first.txt", "a");
+
+      stuck.add(first.id);
+      yield* TestClock.adjust(Duration.seconds(1));
+
+      const second = yield* upload("second.txt", "b");
+
+      yield* TestClock.adjust(Duration.hours(1));
+      const whileStuck = [yield* stillThere(first.id), yield* stillThere(second.id)];
+
+      stuck.clear();
+      yield* TestClock.adjust(Duration.minutes(1));
+      const afterRetry = [yield* stillThere(first.id), yield* stillThere(second.id)];
+
+      expect({ afterRetry, whileStuck }).toStrictEqual({
+        afterRetry: [false, false],
+        whileStuck: [true, false],
+      });
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(settingsOn({ expireAfter: Option.some(Duration.hours(1)) })),
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    )
+  );
+});
+
+describe("expiry whose deleting takes time", () => {
+  // A store whose every delete takes 100 ms.
+  const store = Layer.effect(
+    UploadStore,
+    UploadStore.pipe(
+      Effect.map((memory) =>
+        UploadStore.of({
+          ...memory,
+          delete: (key) => Effect.andThen(Effect.sleep(Duration.millis(100)), memory.delete(key)),
+        })
+      )
+    )
+  ).pipe(Layer.provide(layerMemoryStore()));
+
+  it.effect("removes the next upload when it expires, not as late as deleting took", () =>
+    Effect.gen(function* () {
+      const first = yield* upload("first.txt", "a");
+
+      yield* TestClock.adjust(Duration.millis(100));
+
+      const second = yield* upload("second.txt", "b");
+
+      // The first expires at 1 s, and its file and thumbnail take 200 ms to delete, by
+      // when the second, due at 1.1 s, is past its expiry.
+      yield* TestClock.adjust(Duration.millis(900));
+      yield* TestClock.adjust(Duration.millis(100));
+      yield* TestClock.adjust(Duration.millis(100));
+      const firstGone = !(yield* stillThere(first.id));
+
+      yield* TestClock.adjust(Duration.millis(200));
+
+      expect([firstGone, yield* stillThere(second.id)]).toStrictEqual([true, false]);
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(settingsOn({ expireAfter: Option.some(Duration.seconds(1)) })),
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    )
+  );
+});
+
+describe("a search of uploads", () => {
+  it.effect("matches a name whatever the case of letters outside ASCII", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+
+      yield* upload("Été.txt", "a");
+      yield* upload("winter.txt", "b");
+
+      expect(names(yield* uploads.list({ search: "éTÉ" }))).toStrictEqual(["Été.txt"]);
+    }).pipe(Effect.provide(service(settingsOn())))
+  );
+});
+
 describe("a page of uploads, searched, filtered and sorted", () => {
   /** Keeps four files a second apart: an image, two texts and a PDF, of different sizes. */
   const four = Effect.gen(function* () {
@@ -958,6 +1077,29 @@ describe("the storage read", () => {
         _tag: "Unreachable",
         reason: "No answer within 10s.",
       });
+    }).pipe(Effect.provide(withStore(store)));
+  });
+
+  it.effect("deletes a probe it wrote and could not read back in time", () => {
+    const held = new Map<string, Uint8Array>();
+
+    const store = Layer.effect(
+      UploadStore,
+      UploadStore.pipe(
+        Effect.map((memory) => UploadStore.of({ ...memory, read: () => Effect.never }))
+      )
+    ).pipe(Layer.provide(layerMemoryStore(held)));
+
+    return Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const reading = yield* Effect.forkChild(uploads.storage);
+
+      yield* TestClock.adjust(Duration.seconds(10));
+
+      expect([(yield* Fiber.join(reading)).probe, [...held.keys()]]).toStrictEqual([
+        { _tag: "Unreachable", reason: "No answer within 10s." },
+        [],
+      ]);
     }).pipe(Effect.provide(withStore(store)));
   });
 

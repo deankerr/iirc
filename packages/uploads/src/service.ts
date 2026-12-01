@@ -512,13 +512,16 @@ export const layerUploads: Layer.Layer<
           .delete(key)
           .pipe(Effect.mapError((error) => `Could not delete: ${error.reason}`));
       }).pipe(
-        // A probe that failed part way is deleted if it can be, so it is not left behind,
-        // within the same time, since a store that does not answer may not answer that either.
-        Effect.tapError(() => Effect.ignore(store.delete(key))),
         Effect.timeoutOrElse({
           duration: probeTimeout,
           orElse: () => Effect.fail(`No answer within ${Duration.format(probeTimeout)}.`),
-        })
+        }),
+        // A probe that failed or ran out of time part way is deleted if it can be, so it is
+        // not left behind, within its own bound, since a store that did not answer may not
+        // answer that either.
+        Effect.onError(() =>
+          Effect.ignore(store.delete(key).pipe(Effect.timeoutOption(probeTimeout)))
+        )
       );
 
       return yield* tried.pipe(
@@ -528,40 +531,66 @@ export const layerUploads: Layer.Layer<
     });
 
     /**
+     * Deletes an expired Upload, or logs why it could not.
+     * @param row - Its row.
+     * @returns Whether it is gone.
+     */
+    const expire = (row: Row) =>
+      remove(row).pipe(
+        Effect.andThen(
+          Effect.logInfo("Upload expired").pipe(Effect.annotateLogs({ id: row.id, name: row.name }))
+        ),
+        Effect.as(true),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not expire an upload", cause).pipe(
+            Effect.annotateLogs({ id: row.id }),
+            Effect.as(false)
+          )
+        )
+      );
+
+    /**
      * Deletes every Upload past its expiry, then waits for the next to be, for as long as
      * these settings are in force. An Upload made while it waits expires no sooner than
-     * `after` from now, so with no Uploads it waits that long. When one cannot be deleted
-     * it tries again a little later.
+     * `after` from now, so with none to come it waits that long. One that cannot be deleted
+     * is passed over, and tried again a little later.
      * @param after - How long an Upload lives.
      * @returns Never, until interrupted.
      */
     const expiring = (after: Duration.Duration) => {
+      const lives = Duration.toMillis(after);
+
       const sweep: Effect.Effect<Duration.Duration> = Effect.gen(function* () {
-        const at = yield* Clock.currentTimeMillis;
+        const cutoff = Instant.make((yield* Clock.currentTimeMillis) - lives);
+        let failed = false;
+        let last: Row | undefined;
 
-        const due = yield* rows.uploadedBy(
-          Instant.make(at - Duration.toMillis(after)),
-          expiryBatch
-        );
+        // The due rows in batches, each after the last of the one before, so a row that
+        // cannot be deleted never holds back those after it.
+        for (;;) {
+          const due = yield* rows.uploadedBy(cutoff, expiryBatch, last);
 
-        for (const row of due) {
-          yield* remove(row);
-          yield* Effect.logInfo("Upload expired").pipe(
-            Effect.annotateLogs({ id: row.id, name: row.name })
-          );
+          for (const row of due) {
+            failed = !(yield* expire(row)) || failed;
+          }
+
+          last = due.at(-1);
+
+          if (due.length < expiryBatch) {
+            break;
+          }
         }
 
-        if (due.length === expiryBatch) {
-          return Duration.zero;
-        }
+        const next = yield* rows.firstAfter(cutoff);
+        // Deleting took time, so the wait is from now.
+        const now = yield* Clock.currentTimeMillis;
 
-        const oldest = yield* rows.oldest;
-
-        return Option.match(oldest, {
+        const wait = Option.match(next, {
           onNone: () => after,
-          onSome: (uploadedAt) =>
-            Duration.millis(Math.max(0, uploadedAt + Duration.toMillis(after) - at)),
+          onSome: (uploadedAt) => Duration.millis(Math.max(0, uploadedAt + lives - now)),
         });
+
+        return failed ? Duration.min(wait, expiryRetry) : wait;
       }).pipe(
         Effect.withSpan("uploads.expire"),
         Effect.catchCause((cause) =>
