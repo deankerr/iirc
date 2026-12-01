@@ -278,22 +278,39 @@
 }
 
 /* Too narrow for every column: the type goes first, then the expiry, then when it was
-   uploaded, each column whole so no cell moves into another's. */
+   uploaded. A column goes to no width with its cells hidden, rather than collapsed, which
+   would narrow the whole table by its width and squeeze out the name; each cell stays in
+   its own column. */
 @container (max-width: 80ch) {
   .typeColumn {
-    visibility: collapse;
+    width: 0;
+  }
+
+  .table tr > :nth-child(3) {
+    padding: 0;
+    visibility: hidden;
   }
 }
 
 @container (max-width: 60ch) {
   .expiresColumn {
-    visibility: collapse;
+    width: 0;
+  }
+
+  .table tr > :nth-child(6) {
+    padding: 0;
+    visibility: hidden;
   }
 }
 
 @container (max-width: 48ch) {
   .uploadedColumn {
-    visibility: collapse;
+    width: 0;
+  }
+
+  .table tr > :nth-child(5) {
+    padding: 0;
+    visibility: hidden;
   }
 }
 

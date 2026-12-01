@@ -193,8 +193,11 @@ export const readPage = (registry: AtomRegistry.AtomRegistry, request: UploadsQu
     return yield* bounded(registry, client.uploads.list({ query: request }));
   });
 
+/** How long a page of Uploads no longer shown is kept, to show again without a read. */
+const pageKept = Duration.minutes(5);
+
 /**
- * A page of Uploads, by its request, kept for as long as the page is open, so going back to
+ * A page of Uploads, by its request, kept a while after it stops showing, so going back to
  * a query shows what it read. Asking again marks every page stale, and only those shown
  * are read at once; the rest are read when they next show.
  */
@@ -205,7 +208,7 @@ const pageRead = Atom.family((request: UploadsQuery) =>
 
       return readPage(get.registry, request);
     })
-    .pipe(Atom.keepAlive)
+    .pipe(Atom.setIdleTTL(pageKept))
 );
 
 /**
@@ -248,14 +251,20 @@ export const listing = Atom.make((get): Listing => {
       }
 
       // Read again after a write, a page can begin elsewhere, and is read anew: until it is,
-      // the rows shown before stay, rather than the list shrinking and growing back.
+      // the rows shown before after the last one read stay, rather than the list shrinking
+      // and growing back.
       const before = Option.getOrUndefined(get.self<Listing>());
+      const last = uploads.at(-1)?.id;
 
-      return stopped === "Loading" &&
-        before?._tag === "Listed" &&
-        before.uploads.length > uploads.length
-        ? { ...before, more: "Loading" }
-        : { _tag: "Listed", more: stopped, uploads };
+      const from =
+        before?._tag === "Listed" ? before.uploads.findIndex((one) => one.id === last) : -1;
+
+      const kept =
+        stopped === "Loading" && before?._tag === "Listed" && from !== -1
+          ? before.uploads.slice(from + 1)
+          : [];
+
+      return { _tag: "Listed", more: stopped, uploads: [...uploads, ...kept] };
     }
 
     uploads.push(...result.value.uploads);

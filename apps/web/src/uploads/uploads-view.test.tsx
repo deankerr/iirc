@@ -171,7 +171,18 @@ describe(UploadsView, () => {
       expect(listsAsked(daemon)).toContain("?after=0123456789abcd03");
     });
 
-    expect(container.querySelectorAll("tbody tr")).toHaveLength(6);
+    // holiday.jpg is gone at once, and the rows after the first page stay.
+    expect(
+      [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")].map(
+        (row) => row.cells[1]?.textContent
+      )
+    ).toStrictEqual([
+      "screen-recording.mp4",
+      "voice-note.ogg",
+      "build.log",
+      "invoice.pdf",
+      "a-very-long-name-for-a-photo-taken-on-a-long-walk-by-the-sea-in-the-evening.png",
+    ]);
   });
 
   it("shows what a search with spaces around it found, without reading the pages again", async () => {
