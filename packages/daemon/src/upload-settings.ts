@@ -31,7 +31,10 @@ export const settingsOf = (options: OwnerOptions, dataDir: string): Settings => 
   return {
     _tag: "On",
     expireAfter: Option.map(Option.fromUndefinedOr(expireAfter), Duration.days),
-    images: { maxEdge: 2560, process: true },
+    images: {
+      maxEdge: options["uploads.images.maxEdge"],
+      process: options["uploads.images.process"],
+    },
     listen: Option.fromUndefinedOr(options["uploads.listen"]),
     maxSize: options["uploads.maxSize"],
     publicUrl,

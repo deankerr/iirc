@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Authorization, DaemonApi } from "@iirc/api";
 import type { Settings } from "@iirc/uploads";
 import { layerUploads } from "@iirc/uploads";
-import { layerMemoryStore, layerSettings, settingsOn } from "@iirc/uploads/testing";
+import { layerMemoryStore, layerSettings, settingsOn, translucentPng } from "@iirc/uploads/testing";
 import { Effect, Layer, Option, Redacted, Stream } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpClientRequest, HttpServer } from "effect/http";
@@ -13,7 +13,8 @@ import { UploadsHandlers } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
 import { SignIns } from "./sign-ins.ts";
 
-// A PNG's signature, which is all its type is read from.
+// A PNG's signature, which is all its type is read from. Its image cannot be read, so it is
+// sent with images kept as sent.
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 const signedIn = HttpApiMiddleware.layerClient(Authorization, ({ next, request }) =>
@@ -94,6 +95,35 @@ describe("the uploads API", () => {
       );
 
       expect(served).toStrictEqual(png);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(daemon(settingsOn({ images: { maxEdge: 2560, process: false } })), signedIn)
+      )
+    )
+  );
+
+  it.effect("serves an image's thumbnail, and finds none for a file that has none", () =>
+    Effect.gen(function* () {
+      const client = yield* HttpApiTest.groups(DaemonApi, ["uploads"]);
+      const sent = yield* Effect.promise(async () => await translucentPng(960, 480));
+      const image = yield* send("a.png", sent);
+      const text = yield* send("a.txt", new TextEncoder().encode("hello"));
+
+      const thumbnail = yield* client.uploads.thumbnail({ params: { id: image.id } }).pipe(
+        Effect.flatMap(Stream.runCollect),
+        Effect.map((chunks) => Uint8Array.from(chunks.flatMap((chunk) => [...chunk])))
+      );
+
+      const size = yield* Effect.promise(async () => await new Bun.Image(thumbnail).metadata());
+
+      expect(size).toStrictEqual({
+        format: "webp",
+        height: 240,
+        width: 480,
+      });
+      expect(
+        yield* Effect.flip(client.uploads.thumbnail({ params: { id: text.id } }))
+      ).toMatchObject({ _tag: "UnknownUpload" });
     }).pipe(Effect.provide(Layer.merge(daemon(settingsOn()), signedIn)))
   );
 

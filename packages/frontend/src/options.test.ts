@@ -1886,6 +1886,7 @@ const owned = (option: string, value: Json | undefined) => ({
 
 const owner: OwnerInForce = {
   options: Schema.decodeSync(OwnerOptions)({
+    ...ownerDefaults,
     "storage.s3.accessKeyId": "Owner.storage.s3.accessKeyId",
     "storage.s3.bucket": "uploads",
     "uploads.maxSize": 1024,
@@ -1951,6 +1952,8 @@ describe("the options under away, storage, and uploads", () => {
         ["storage.s3.secretAccessKey", { _tag: "Unset" }, "unset"],
         ["telemetry.otlp.endpoint", { _tag: "Unset" }, "unset"],
         ["uploads.expireAfter", { _tag: "Unset" }, "unset"],
+        ["uploads.images.maxEdge", { _tag: "Shown", text: "2560" }, "2560"],
+        ["uploads.images.process", { _tag: "Shown", text: "on" }, "on"],
         ["uploads.listen", { _tag: "Unset" }, "unset"],
         ["uploads.maxSize", { _tag: "Shown", text: "1024" }, "100000000"],
         ["uploads.maxTotal", { _tag: "Unset" }, "unset"],
@@ -1982,7 +1985,7 @@ describe("the options under away, storage, and uploads", () => {
       forgotten: undefined,
       kept: owner,
       store: [["Owner", "storage.s3.bucket"]],
-      uploads: 5,
+      uploads: 7,
     });
   });
 
@@ -2116,6 +2119,7 @@ describe("the options under away, storage, and uploads", () => {
       derived: derivedOwnerCredential("storage.s3.secretAccessKey"),
       named: ownerCredentialFor(
         Schema.decodeSync(OwnerOptions)({
+          ...ownerDefaults,
           "storage.s3.accessKeyId": "kept",
           "uploads.maxSize": 1,
         }),
@@ -2208,7 +2212,7 @@ describe("the options view's headings", () => {
         ["storage", 5, true],
         ["telemetry", 1, true],
         ["ui", Object.keys(uiDefaults).length, true],
-        ["uploads", 5, true],
+        ["uploads", 7, true],
       ],
       why: "every heading in the order of its name, whatever order the networks were listed in",
     },

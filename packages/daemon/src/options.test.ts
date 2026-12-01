@@ -1,3 +1,4 @@
+import { ownerDefaults } from "@iirc/api";
 import { Input, Instant } from "@iirc/client";
 import { Change, Journal, NetworkId } from "@iirc/runtime/journal";
 import type { JournalRecord } from "@iirc/runtime/journal";
@@ -48,6 +49,8 @@ describe("folding the options under away, storage, and uploads", () => {
       options: {
         "storage.s3.accessKeyId": "bucket-key",
         "storage.s3.bucket": "second",
+        "uploads.images.maxEdge": 2560,
+        "uploads.images.process": true,
         "uploads.maxSize": 100_000_000,
       },
       sequence: 7,
@@ -72,7 +75,7 @@ describe("folding the options under away, storage, and uploads", () => {
     ].map((change) => Schema.decodeUnknownSync(Change)(change));
 
     expect(fold([set("uploads.maxSize", 2048), ...older])).toStrictEqual({
-      options: { "uploads.maxSize": 2048 },
+      options: { ...ownerDefaults, "uploads.maxSize": 2048 },
       sequence: 1,
     });
   });
@@ -89,7 +92,7 @@ describe("folding the options under away, storage, and uploads", () => {
         unset("nope"),
       ])
     ).toStrictEqual({
-      options: { "uploads.maxSize": 2048 },
+      options: { ...ownerDefaults, "uploads.maxSize": 2048 },
       sequence: 7,
     });
   });
@@ -113,7 +116,10 @@ describe("the options under away, storage, and uploads, kept", () => {
       }).pipe(Effect.provide(quiet))
     );
 
-    expect(result).toStrictEqual({ options: { "uploads.maxSize": 1024 }, sequence: 3 });
+    expect(result).toStrictEqual({
+      options: { ...ownerDefaults, "uploads.maxSize": 1024 },
+      sequence: 3,
+    });
   });
 
   it("folds them again from the Journal on a restart, past every Network's Entries and the ui options", async () => {
@@ -165,7 +171,7 @@ describe("the options under away, storage, and uploads, kept", () => {
       options: {
         "storage.s3.bucket": "uploads",
         "storage.s3.secretAccessKey": "bucket-secret",
-        "uploads.maxSize": 100_000_000,
+        ...ownerDefaults,
       },
       sequence: 4,
     };

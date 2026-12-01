@@ -64,3 +64,5 @@ export const settingsOn = (overrides: Partial<Omit<SettingsOn, "_tag">> = {}): S
  */
 export const layerSettings = (settings: Settings) =>
   Layer.succeed(UploadSettings)({ changes: Stream.never, current: Effect.succeed(settings) });
+
+export { translucentPng } from "./images.fixture.ts";

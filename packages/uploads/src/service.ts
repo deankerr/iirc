@@ -19,6 +19,7 @@ import {
 } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpServerResponse } from "effect/http";
+import type { Headers } from "effect/http";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 
@@ -33,8 +34,9 @@ import {
 } from "./contract.ts";
 import type { Upload, UploadPage, UploadsQuery } from "./contract.ts";
 import { makeUploadId } from "./id.ts";
-import { detectKind, headLength } from "./kind.ts";
+import { detectKind, headLength, kindOfType } from "./kind.ts";
 import { safeName } from "./names.ts";
+import { needsBytes, runSteps, stepsFor } from "./pipeline.ts";
 import { makeRows } from "./rows.ts";
 import type { After, Row } from "./rows.ts";
 import { answerOf } from "./serving.ts";
@@ -77,6 +79,16 @@ const uploadOf = (settings: SettingsOn, row: Row): Upload => {
     }),
   });
 };
+
+/**
+ * Where an Upload's thumbnail is kept, beside its file.
+ * @param id - The Upload's id.
+ * @returns The thumbnail's key.
+ */
+const thumbnailKey = (id: UploadId) => `${id}.thumb`;
+
+/** What a thumbnail is: a WebP, named for the file it shows. */
+const thumbnailKind = kindOfType("image/webp");
 
 // A cursor is the instant and id of the last row of the page before, as `<instant>.<id>`.
 const cursorOf = (row: Row) => `${row.uploadedAt}.${row.id}`;
@@ -163,13 +175,20 @@ const rangeToRead = (body: Body): ByteRange | undefined => {
   return body._tag === "Part" ? body.range : { end: 1, start: 0 };
 };
 
+/** What an upload kept, and what it was given. */
+interface Kept {
+  readonly upload: Upload;
+  readonly receivedBytes: number;
+  readonly receivedType: string;
+}
+
 /**
- * Logs one line for an upload as it ends, and annotates its span: what was kept, or why
- * nothing was.
+ * Logs one line for an upload as it ends, and annotates its span: what was received and
+ * kept, or why nothing was.
  * @param upload - The upload.
- * @returns The same upload, logged.
+ * @returns Its Upload, logged.
  */
-const logged = <E, R>(upload: Effect.Effect<Upload, E, R>) =>
+const logged = <E, R>(upload: Effect.Effect<Kept, E, R>) =>
   Clock.currentTimeMillis.pipe(
     Effect.flatMap((started) =>
       upload.pipe(
@@ -178,23 +197,24 @@ const logged = <E, R>(upload: Effect.Effect<Upload, E, R>) =>
             const duration = (yield* Clock.currentTimeMillis) - started;
 
             if (Exit.isSuccess(exit)) {
-              const { id, name, size, type } = exit.value;
+              const { receivedBytes, receivedType, upload: kept } = exit.value;
 
               yield* Effect.annotateCurrentSpan({
-                "uploads.received.bytes": size,
-                "uploads.stored.bytes": size,
-                "uploads.stored.type": type,
+                "uploads.received.bytes": receivedBytes,
+                "uploads.stored.bytes": kept.size,
+                "uploads.stored.type": kept.type,
               });
 
               yield* Effect.logInfo("Uploaded").pipe(
                 Effect.annotateLogs({
                   durationMs: duration,
-                  id,
-                  name,
-                  receivedBytes: size,
-                  receivedType: type,
-                  storedBytes: size,
-                  storedType: type,
+                  id: kept.id,
+                  name: kept.name,
+                  receivedBytes,
+                  receivedType,
+                  storedBytes: kept.size,
+                  storedType: kept.type,
+                  thumbnail: kept.hasThumbnail,
                 })
               );
 
@@ -211,7 +231,8 @@ const logged = <E, R>(upload: Effect.Effect<Upload, E, R>) =>
           })
         )
       )
-    )
+    ),
+    Effect.map(({ upload: kept }) => kept)
   );
 
 const storageUnavailable = (error: StoreUnavailable) =>
@@ -265,64 +286,135 @@ export const layerUploads: Layer.Layer<
 
           const kind = detectKind(start.subarray(0, headLength));
           const id = yield* Effect.provideService(makeUploadId, SecureRandom.SecureRandom, random);
-
-          const row: Omit<Row, "size" | "uploadedAt"> = {
-            hasThumbnail: false,
-            id,
-            name: safeName(Option.getOrUndefined(fileName), kind),
-            type: kind.type,
-          };
+          const name = safeName(Option.getOrUndefined(fileName), kind);
 
           yield* Effect.annotateCurrentSpan({
-            "uploads.id": row.id,
-            "uploads.name": row.name,
+            "uploads.id": id,
+            "uploads.name": name,
             "uploads.received.type": kind.type,
           });
 
-          // An interruption can land as the put returns, after the store kept the bytes, so
-          // a put that does not succeed is followed by a delete, and one that does by the
-          // row, neither of which can be interrupted. No bytes are left that no row finds.
+          // A file a step reads whole is held in memory, up to the limit, since `Bun.Image`
+          // takes no stream. Anything else streams to the store.
+          const applying = stepsFor(kind, now);
+          const whole = needsBytes(applying);
+
+          const given = whole ? joined([start, ...(yield* Stream.runCollect(rest))]) : start;
+
+          const piped = yield* runSteps(applying, kind, now, given);
+
+          const bytes = whole
+            ? Stream.make(piped.bytes)
+            : Stream.concat(Stream.fromIterable(held), rest);
+
+          // An interruption can land as a put returns, after the store kept the bytes, so
+          // whatever does not end in a row is followed by deleting the file and the
+          // thumbnail, which cannot be interrupted. No bytes are left that no row finds.
           const kept = yield* Effect.uninterruptibleMask((restore) =>
             Effect.gen(function* () {
-              yield* restore(store.put(id, Stream.concat(Stream.fromIterable(held), rest))).pipe(
-                Effect.onExit((exit) =>
-                  Exit.isSuccess(exit) ? Effect.void : Effect.ignore(store.delete(id))
-                ),
+              yield* restore(store.put(id, bytes)).pipe(
                 Effect.catchIf(
                   (error): error is StoreUnavailable => error instanceof StoreUnavailable,
                   storageUnavailable
                 )
               );
 
+              // A thumbnail that cannot be kept never refuses the upload.
+              const hasThumbnail =
+                piped.thumbnail !== undefined &&
+                (yield* restore(store.put(thumbnailKey(id), Stream.make(piped.thumbnail))).pipe(
+                  Effect.as(true),
+                  Effect.catchTag("StoreUnavailable", (error) =>
+                    Effect.logWarning("Thumbnail not kept").pipe(
+                      Effect.annotateLogs({ id, reason: error.reason }),
+                      Effect.as(false)
+                    )
+                  )
+                ));
+
               const recorded: Row = {
-                ...row,
-                size: yield* Ref.get(received),
+                hasThumbnail,
+                id,
+                name,
+                size: whole ? piped.bytes.length : yield* Ref.get(received),
+                type: piped.type,
                 uploadedAt: Instant.make(yield* Clock.currentTimeMillis),
               };
 
-              // Bytes with no row would be kept for nothing and never found, so they go.
               yield* rows.insert(recorded).pipe(
                 Effect.catchTag("SqlError", (error) =>
-                  store.delete(id).pipe(
-                    Effect.ignore,
-                    Effect.andThen(
-                      Effect.fail(
-                        new StorageUnavailable({
-                          reason: `Could not record the upload: ${error.message}`,
-                        })
-                      )
-                    )
+                  Effect.fail(
+                    new StorageUnavailable({
+                      reason: `Could not record the upload: ${error.message}`,
+                    })
                   )
                 )
               );
 
               return recorded;
-            })
+            }).pipe(
+              Effect.onExit((exit) =>
+                Exit.isSuccess(exit)
+                  ? Effect.void
+                  : Effect.andThen(
+                      Effect.ignore(store.delete(id)),
+                      Effect.ignore(store.delete(thumbnailKey(id)))
+                    )
+              )
+            )
           );
 
-          return uploadOf(now, kept);
+          return {
+            receivedBytes: yield* Ref.get(received),
+            receivedType: kind.type,
+            upload: uploadOf(now, kept),
+          };
         })
       );
+
+    /**
+     * A thumbnail's response. A thumbnail is small, so it is read whole, which is how its
+     * size is known for a range.
+     * @param row - The Upload's row.
+     * @param headers - The request's headers.
+     * @returns The response.
+     */
+    const serveThumbnail = (row: Row, headers: Headers.Headers) =>
+      Effect.gen(function* () {
+        if (!row.hasThumbnail) {
+          return yield* new UnknownUpload();
+        }
+
+        const bytes = yield* store.read(thumbnailKey(row.id)).pipe(
+          Effect.flatMap(Stream.runCollect),
+          Effect.map(joined),
+          Effect.catchTags({
+            StoreMissing: () => Effect.fail(new UnknownUpload()),
+            StoreUnavailable: storageUnavailable,
+          })
+        );
+
+        const answer = answerOf(headers, {
+          id: row.id,
+          name: safeName(row.name, thumbnailKind),
+          size: bytes.length,
+          type: thumbnailKind.type,
+        });
+
+        yield* Effect.annotateCurrentSpan("http.status", answer.status);
+
+        if (answer.body._tag === "None") {
+          return HttpServerResponse.empty({ headers: answer.headers, status: answer.status });
+        }
+
+        const range = answer.body._tag === "Part" ? answer.body.range : undefined;
+
+        return HttpServerResponse.uint8Array(bytes.subarray(range?.start, range?.end), {
+          contentType: thumbnailKind.type,
+          headers: answer.headers,
+          status: answer.status,
+        });
+      });
 
     return Uploads.of({
       delete: () => notYet("Deleting an upload"),
@@ -380,9 +472,12 @@ export const layerUploads: Layer.Layer<
         Effect.gen(function* () {
           const found = yield* rows.find(id);
 
-          // Thumbnails are not made yet, so no Upload has one.
-          if (variant === "thumbnail" || Option.isNone(found)) {
+          if (Option.isNone(found)) {
             return yield* new UnknownUpload();
+          }
+
+          if (variant === "thumbnail") {
+            return yield* serveThumbnail(found.value, headers);
           }
 
           const answer = answerOf(headers, found.value);
