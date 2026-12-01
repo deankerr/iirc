@@ -274,6 +274,9 @@
         "@iirc/client": "workspace:*",
         "effect": "catalog:",
       },
+      "devDependencies": {
+        "vitest": "catalog:",
+      },
     },
     "packages/vault-file": {
       "name": "@iirc/vault-file",
