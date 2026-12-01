@@ -288,6 +288,7 @@ export const layerUploads: Layer.Layer<
   Uploads,
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
+    const scope = yield* Effect.scope;
     const settings = yield* UploadSettings;
     const store = yield* UploadStore;
     const rows = yield* makeRows;
@@ -517,10 +518,13 @@ export const layerUploads: Layer.Layer<
           orElse: () => Effect.fail(`No answer within ${Duration.format(probeTimeout)}.`),
         }),
         // A probe that failed or ran out of time part way is deleted if it can be, so it is
-        // not left behind, within its own bound, since a store that did not answer may not
-        // answer that either.
+        // not left behind. That runs beside the answer, within its own bound, since a store
+        // that did not answer may not answer that either.
         Effect.onError(() =>
-          Effect.ignore(store.delete(key).pipe(Effect.timeoutOption(probeTimeout)))
+          Effect.forkIn(
+            Effect.ignore(store.delete(key).pipe(Effect.timeoutOption(probeTimeout))),
+            scope
+          )
         )
       );
 

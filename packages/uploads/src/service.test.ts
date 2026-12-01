@@ -884,8 +884,12 @@ describe("a search of uploads", () => {
 
       yield* upload("Été.txt", "a");
       yield* upload("winter.txt", "b");
+      yield* upload("ΟΣΑ.txt", "c");
 
-      expect(names(yield* uploads.list({ search: "éTÉ" }))).toStrictEqual(["Été.txt"]);
+      expect([
+        names(yield* uploads.list({ search: "éTÉ" })),
+        names(yield* uploads.list({ search: "ΟΣ" })),
+      ]).toStrictEqual([["Été.txt"], ["ΟΣΑ.txt"]]);
     }).pipe(Effect.provide(service(settingsOn())))
   );
 });
@@ -1100,6 +1104,28 @@ describe("the storage read", () => {
         { _tag: "Unreachable", reason: "No answer within 10s." },
         [],
       ]);
+    }).pipe(Effect.provide(withStore(store)));
+  });
+
+  it.effect("answers in time when the store answers neither the read nor the cleanup", () => {
+    const store = Layer.effect(
+      UploadStore,
+      UploadStore.pipe(
+        Effect.map((memory) =>
+          UploadStore.of({ ...memory, delete: () => Effect.never, read: () => Effect.never })
+        )
+      )
+    ).pipe(Layer.provide(layerMemoryStore()));
+
+    return Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const reading = yield* Effect.forkChild(uploads.storage);
+
+      yield* TestClock.adjust(Duration.seconds(10));
+
+      yield* Effect.yieldNow;
+
+      expect(reading.pollUnsafe()?._tag).toBe("Success");
     }).pipe(Effect.provide(withStore(store)));
   });
 

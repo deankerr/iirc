@@ -88,11 +88,12 @@ const namedTypes = knownKinds.filter((known) => known.kind !== "file").map((know
 
 /**
  * Text as a search compares it: composed, as a safe name is, and in lower case, which
- * `toLowerCase` does the same in every locale.
+ * `toLowerCase` does the same in every locale. Its one mapping that depends on what
+ * follows is a final sigma, so `ς` is read as `σ`, and `ΟΣ` is found in `ΟΣΑ`.
  * @param text - The text.
  * @returns It folded.
  */
-const folded = (text: string) => text.normalize("NFC").toLowerCase();
+const folded = (text: string) => text.normalize("NFC").toLowerCase().replaceAll("ς", "σ");
 
 /** What the rows can be asked. A row that will not decode, or a failed read, is a defect. */
 interface Rows {
