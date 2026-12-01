@@ -26,6 +26,7 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: var(--border-width) solid var(--color-border);
   list-style: none;
+  container-type: inline-size;
 }
 
 .upload {
@@ -103,4 +104,18 @@
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+/* In a narrow pane or on a phone, the actions go under the file's details, and wrap, so
+   "remove from this message" never pushes the name out of the row. */
+@container (max-width: 36rem) {
+  .upload:has(> .actions > :nth-child(2)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .upload:has(> .actions > :nth-child(2)) > .actions {
+    flex-wrap: wrap;
+    grid-column: 2;
+    justify-content: end;
+  }
 }
