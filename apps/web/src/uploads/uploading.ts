@@ -58,8 +58,8 @@ export const previews = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(A
 
 /**
  * The bytes of each file pending that may yet be sent, by its key, so a retry sends them
- * again without the Owner picking the file again. They are let go of once the file is kept
- * or no longer pending. Bytes are no plain data, so the model never holds them.
+ * again without the Owner picking the file again. They are let go of once the file is kept,
+ * failed in a way no retry helps, or no longer pending. Bytes are no plain data, so the model never holds them.
  */
 const held = Atom.make<ReadonlyMap<string, Blob>>(new Map()).pipe(Atom.keepAlive);
 
@@ -73,7 +73,14 @@ const letGoOfHeld = (registry: AtomRegistry.AtomRegistry, state: Uploading) => {
   const pending = new Set(state.pending.map((one) => one.key));
 
   const sendable = new Set(
-    state.pending.filter((one) => one.stage._tag !== "Kept").map((one) => one.key)
+    state.pending
+      .filter(
+        ({ stage }) =>
+          stage._tag === "Checking" ||
+          stage._tag === "Sending" ||
+          (stage._tag === "Failed" && retryable(stage.failure))
+      )
+      .map((one) => one.key)
   );
 
   const shown = registry.get(previews);
@@ -260,13 +267,19 @@ const sendOne = (registry: AtomRegistry.AtomRegistry, key: string) =>
     }
 
     const uploader = yield* Uploader;
-    // How much was sent, each time the browser says.
+    // How much was sent, each time the browser says more was.
     const progressed = yield* Queue.unbounded<number>();
+    let most = 0;
 
     const sent = uploader
       .send(bytes, uploadUrl(file.name), (loaded, total) => {
         happened(registry, { _tag: "Progressed", key, loaded, total });
-        Queue.offerUnsafe(progressed, loaded);
+
+        // Only bytes sent show the upload is alive; an event saying no more was is not.
+        if (loaded > most) {
+          most = loaded;
+          Queue.offerUnsafe(progressed, loaded);
+        }
       })
       .pipe(
         Effect.map(answerOf),
@@ -297,6 +310,9 @@ const readiness = (registry: AtomRegistry.AtomRegistry) =>
     const client = yield* DaemonClient;
 
     return yield* client.uploads.status().pipe(
+      // A status that never comes would leave the files checking, and their draft held, for
+      // good, so it is given up on as an upload is.
+      Effect.timeout(stallWindow),
       Effect.map((status): Readiness | undefined => status),
       Effect.catchTag("Unauthorized", () =>
         Effect.sync((): undefined => {

@@ -120,6 +120,8 @@ export type Stage =
   | { readonly _tag: "Failed"; readonly failure: UploadFailure }
   | {
       readonly _tag: "Kept";
+      /** Which sides of its link a space was put on as it went into the draft. */
+      readonly spaces: Spaces;
       readonly upload: Upload;
       readonly renaming: boolean;
       readonly failure: RenameFailure | undefined;
@@ -659,6 +661,14 @@ export interface Insertion {
   readonly at: number;
   /** How much went in: the link and a space either side it needs. */
   readonly length: number;
+  /** Which sides of the link a space was put on. */
+  readonly spaces: Spaces;
+}
+
+/** Which sides of a link `insertLink` put a space on, so removing it takes only those. */
+interface Spaces {
+  readonly before: boolean;
+  readonly after: boolean;
 }
 
 const spaced = (character: string | undefined) => character !== undefined && !/\s/u.test(character);
@@ -677,7 +687,12 @@ export const insertLink = (text: string, anchor: number, link: string): Insertio
   const after = spaced(text[at]) ? " " : "";
   const put = `${before}${link}${after}`;
 
-  return { at, length: put.length, text: `${text.slice(0, at)}${put}${text.slice(at)}` };
+  return {
+    at,
+    length: put.length,
+    spaces: { after: after !== "", before: before !== "" },
+    text: `${text.slice(0, at)}${put}${text.slice(at)}`,
+  };
 };
 
 /**
@@ -731,7 +746,13 @@ export const uploaded = (
       return {
         ...one,
         anchor: insertion.at,
-        stage: { _tag: "Kept", failure: undefined, renaming: false, upload },
+        stage: {
+          _tag: "Kept",
+          failure: undefined,
+          renaming: false,
+          spaces: insertion.spaces,
+          upload,
+        },
       };
     }
 
@@ -890,57 +911,52 @@ export const cutAt = (at: number, cuts: readonly Cut[]): number => {
 };
 
 /**
- * What taking a link out of a text takes, wherever it stands: the link, and the one space
- * `insertLink` would have put beside it, the one after it if there is one, else the one
- * before it, or before the links just ahead of it that are taken out too, so the words
- * either side are one space apart and nothing is left at an end.
+ * What taking a link out of a text takes, wherever it stands: the link, and each space
+ * `insertLink` put beside it, where that space is still there, so the text reads as it did
+ * before the link went in, and a space the Owner typed stays.
  * @param text - The text.
  * @param link - The link.
+ * @param spaces - Which sides of it a space was put on.
  * @returns What to take out, in order and apart.
  */
-const cutsOf = (text: string, link: string): readonly Cut[] => {
+const cutsOf = (text: string, link: string, spaces: Spaces): readonly Cut[] => {
   const cuts: Cut[] = [];
 
-  for (const start of placesOf(text, link)) {
-    const end = start + link.length;
-    const last = cuts.at(-1);
-    // A link just after one taken out with nothing between them is cut with it.
-    const joined = last !== undefined && last.end === start;
-    const from = joined ? last.start : start;
-    const taken = cuts.at(joined ? -2 : -1)?.end ?? 0;
+  for (const at of placesOf(text, link)) {
+    const taken = cuts.at(-1)?.end ?? 0;
+    const start = spaces.before && at - 1 >= taken && text[at - 1] === " " ? at - 1 : at;
+    const end = at + link.length;
 
-    if (text[end] === " ") {
-      cuts.push({ end: end + 1, start });
-    } else if (from > taken && text[from - 1] === " ") {
-      if (joined) {
-        cuts.pop();
-      }
-
-      cuts.push({ end, start: from - 1 });
-    } else {
-      cuts.push({ end, start });
-    }
+    cuts.push({ end: spaces.after && text[end] === " " ? end + 1 : end, start });
   }
 
   return cuts;
 };
 
 /**
- * A text with stretches taken out.
- * @param text - The text.
+ * A draft with stretches taken out of its text, one edit each, the last first, so each is
+ * where it was found and the text between them keeps its formatting.
+ * @param composers - The composers.
+ * @param place - The draft's place.
+ * @param text - Its plain text.
  * @param cuts - What to take out, in order and apart.
- * @returns What is left.
+ * @returns The composers after.
  */
-const cutText = (text: string, cuts: readonly Cut[]): string => {
-  let left = "";
-  let from = 0;
+const cutFrom = (
+  composers: Composers,
+  place: Place,
+  text: string,
+  cuts: readonly Cut[]
+): Composers => {
+  let after = composers;
+  let left = text;
 
-  for (const { end, start } of cuts) {
-    left += text.slice(from, start);
-    from = end;
+  for (const { end, start } of cuts.toReversed()) {
+    left = `${left.slice(0, start)}${left.slice(end)}`;
+    after = withFilesText(after, place, left);
   }
 
-  return left + text.slice(from);
+  return after;
 };
 
 /** What removing a file kept from its Message came to: the composers and what is pending, and what was cut. */
@@ -953,7 +969,7 @@ export interface Removed {
 
 /**
  * A file kept was removed from its Message: its link is taken out of its draft wherever it
- * stands, with the space beside each, and it is let go of. Every other anchor there follows,
+ * stands, with each space put beside it, and it is let go of. Every other anchor there follows,
  * by `cutAt`. The Upload itself is untouched, so its link still opens. Where the Owner edited
  * the link away already, the draft stays as it is.
  * @param state - What is pending.
@@ -970,7 +986,7 @@ export const removed = (state: Uploading, composers: Composers, key: string): Re
 
   const { place } = file;
   const text = plainOf(filesTextOf(composers, place));
-  const cuts = cutsOf(text, file.stage.upload.link);
+  const cuts = cutsOf(text, file.stage.upload.link, file.stage.spaces);
   const left = without(state, key);
 
   if (cuts.length === 0) {
@@ -978,7 +994,7 @@ export const removed = (state: Uploading, composers: Composers, key: string): Re
   }
 
   return {
-    composers: withFilesText(composers, place, cutText(text, cuts)),
+    composers: cutFrom(composers, place, text, cuts),
     cut: draftOf(composers, place).aside === undefined ? { cuts, place } : undefined,
     state: {
       ...left,

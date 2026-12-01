@@ -200,7 +200,12 @@ describe("putting a link into the draft", () => {
   it("adds a space on whichever side touches a character", () => {
     expect(insertLink("look", 4, "L").text).toBe("look L");
     expect(insertLink("caption", 0, "L").text).toBe("L caption");
-    expect(insertLink("ab", 1, "L")).toStrictEqual({ at: 1, length: 3, text: "a L b" });
+    expect(insertLink("ab", 1, "L")).toStrictEqual({
+      at: 1,
+      length: 3,
+      spaces: { after: true, before: true },
+      text: "a L b",
+    });
   });
 
   it("adds no space beside whitespace or the ends", () => {
@@ -922,31 +927,49 @@ describe("how much of a file was sent, as a percentage", () => {
   });
 });
 
+const link = "https://f.test/a";
+
 /**
- * A file kept with its link in a draft, then removed from its Message.
- * @param text - The draft, with `L` where the link stands.
+ * A file kept with its link put into a draft at an anchor, the draft then edited, and the
+ * file removed from its Message.
+ * @param text - The draft as the file was added.
+ * @param anchor - Where the caret was.
+ * @param then - The draft once edited, with `L` where the link stands, or as it was left.
  * @returns The draft after.
  */
-const removedFrom = (text: string) => {
-  const link = "https://f.test/a";
-  const state = edited(kept("", 0, "a"), text.replaceAll("L", link));
+const removedFrom = (text: string, anchor: number, then?: string) => {
+  const put = kept(text, anchor, "a");
+  const state = then === undefined ? put : edited(put, then.replaceAll("L", link));
 
   return textOf({ composers: removed(state.uploading, state.composers, "a").composers });
 };
 
 describe("removing a file kept from its message", () => {
-  // The link goes, and the one space `insertLink` put beside it, so the words either side are
-  // one space apart and nothing is left at an end.
+  // The link goes with each space `insertLink` put beside it, so the draft reads as it did
+  // before, and a space the Owner wrote stays.
   it.each([
-    ["alone", "L", ""],
-    ["leading a caption", "L look", "look"],
-    ["after words", "look L", "look"],
-    ["between words", "look L there", "look there"],
-    ["before a new line", "look L\nthere", "look\nthere"],
-    ["every place it stands", "L and L", "and"],
+    ["alone", "", 0, ""],
+    ["from within a word", "hello", 3, "hello"],
+    ["after words", "look", 4, "look"],
+    ["after a space the Owner wrote", "look ", 5, "look "],
+    ["between words", "look there", 5, "look there"],
+    ["before a caption", "look", 0, "look"],
+  ])("takes the link out %s, as it went in", (_case, text, anchor, left) => {
+    expect(removedFrom(text, anchor)).toBe(left);
+  });
+
+  it.each([
+    ["every place it stands", "look L and L", "look and"],
     ["twice side by side", "look L L", "look"],
-  ])("takes the link out %s", (_case, text, left) => {
-    expect(removedFrom(text)).toBe(left);
+    ["before a new line", "look L\nthere", "look\nthere"],
+  ])("takes the link out %s", (_case, then, left) => {
+    expect(removedFrom("look", 4, then)).toBe(left);
+  });
+
+  it("keeps the formatting of the text between two places it stands", () => {
+    expect(removedFrom("look", 4, "look L \u0002bold\u0002 L end")).toBe(
+      textOf({ composers: typed(initialComposers, "look \u0002bold\u0002 end") })
+    );
   });
 
   it("moves an anchor after the link back by what was taken out, and lets go of the file", () => {

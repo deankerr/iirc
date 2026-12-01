@@ -25,6 +25,9 @@ const drafted: Composers = reduceComposers(initialComposers, {
   timeline: place,
 });
 
+/** Which sides of a kept file's link a space was put on: after a word, before none. */
+const spaces = { after: false, before: true };
+
 /** The Upload a kept file holds. */
 const upload = Schema.decodeSync(Upload)({
   hasThumbnail: true,
@@ -128,7 +131,7 @@ export const fixtures: readonly Fixture[] = [
     name: "kept",
     state: {
       ...initialUploading,
-      pending: [file({ _tag: "Kept", failure: undefined, renaming: false, upload })],
+      pending: [file({ _tag: "Kept", failure: undefined, renaming: false, spaces, upload })],
     },
   },
   {
@@ -136,7 +139,7 @@ export const fixtures: readonly Fixture[] = [
     name: "kept, while a rename is sent",
     state: {
       ...initialUploading,
-      pending: [file({ _tag: "Kept", failure: undefined, renaming: true, upload })],
+      pending: [file({ _tag: "Kept", failure: undefined, renaming: true, spaces, upload })],
     },
   },
   {
@@ -144,7 +147,9 @@ export const fixtures: readonly Fixture[] = [
     name: "kept, after a rename failed",
     state: {
       ...initialUploading,
-      pending: [file({ _tag: "Kept", failure: { _tag: "NoAnswer" }, renaming: false, upload })],
+      pending: [
+        file({ _tag: "Kept", failure: { _tag: "NoAnswer" }, renaming: false, spaces, upload }),
+      ],
     },
   },
   {

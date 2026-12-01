@@ -12,7 +12,7 @@ import { TestClock } from "effect/testing";
 import { DaemonClient } from "../app/daemon-client.ts";
 import { setComposers } from "../composer/atoms.ts";
 import { composerState } from "../composer/composer-state.ts";
-import { failureText, stallWindow } from "./model.ts";
+import { failureText, retryable, stallWindow } from "./model.ts";
 import { uploadingState } from "./state.ts";
 import { Uploader } from "./uploader.ts";
 import type { Sent, UploaderPort } from "./uploader.ts";
@@ -68,13 +68,15 @@ interface Sending {
  * A page with a draft, a stand-in Daemon that says Uploads are on up to `maxSize`, and a
  * stand-in Uploader that hands each send to the test to answer.
  * @param text - The draft.
- * @param maxSize - The largest file the Daemon takes.
+ * @param largest - The largest file the Daemon takes, until the test changes it, or none for
+ *   a Daemon that never says whether Uploads are on.
  * @returns The page, and what it asked the Daemon and the Uploader.
  */
-const page = (text: string, maxSize = 1000) =>
+const page = (text: string, largest: number | null = 1000) =>
   Effect.gen(function* () {
     const registry = AtomRegistry.make();
     const asked: string[] = [];
+    let maxSize = largest;
     const sends = yield* Queue.unbounded<Sending>();
 
     registry.set(
@@ -86,9 +88,11 @@ const page = (text: string, maxSize = 1000) =>
       asked.push(`${request.method} ${url.pathname}`);
 
       if (url.pathname === "/api/uploads/status") {
-        return Effect.succeed(
-          HttpClientResponse.fromWeb(request, Response.json({ _tag: "On", maxSize }))
-        );
+        return maxSize === null
+          ? Effect.never
+          : Effect.succeed(
+              HttpClientResponse.fromWeb(request, Response.json({ _tag: "On", maxSize }))
+            );
       }
 
       if (request.method === "PATCH") {
@@ -158,6 +162,13 @@ const page = (text: string, maxSize = 1000) =>
           name: one.name,
           stage: one.stage._tag,
         })),
+      /**
+       * The Daemon's size limit changes.
+       * @param to - The largest file it takes now.
+       */
+      limit: (to: number) => {
+        maxSize = to;
+      },
       registry,
       run,
       /** The next file the Uploader was asked to send, once it is. */
@@ -181,6 +192,8 @@ const page = (text: string, maxSize = 1000) =>
           })
         );
       },
+      /** How many sends the Uploader was asked for that the test has not taken. */
+      unsent: Queue.size(sends),
     };
   });
 
@@ -248,11 +261,11 @@ describe("uploading from the composer", () => {
     "says why a file failed, and a retry sends the same bytes again, its link where it was added",
     () =>
       Effect.gen(function* () {
-        const it = yield* page("look");
+        const it = yield* page("look there");
         const picked = fileOf("cat.txt");
 
         const adding = yield* it.run(
-          addFilesTo(it.registry, { anchor: 4, files: [picked], place, text: "look" })
+          addFilesTo(it.registry, { anchor: 4, files: [picked], place, text: "look there" })
         );
 
         yield* Deferred.succeed((yield* it.sent).answer, {
@@ -264,7 +277,7 @@ describe("uploading from the composer", () => {
         const failed = it.files();
         const key = it.registry.get(uploadingState).pending[0]?.key ?? "";
 
-        it.typed("oh look");
+        it.typed("oh look there");
 
         const retrying = yield* it.run(retryUpload(it.registry, key));
         const again = yield* it.sent;
@@ -282,19 +295,83 @@ describe("uploading from the composer", () => {
             },
           ],
           same: true,
-          text: "oh look https://f.test/0123456789abcdef/cat.txt",
+          text: "oh look https://f.test/0123456789abcdef/cat.txt there",
         });
       })
+  );
+
+  it.effect("asks again whether a file fits before a retry sends it", () =>
+    Effect.gen(function* () {
+      const it = yield* page("");
+
+      const adding = yield* it.run(
+        addFilesTo(it.registry, { anchor: 0, files: [fileOf("cat.txt")], place, text: "" })
+      );
+
+      yield* Deferred.succeed((yield* it.sent).answer, {
+        body: JSON.stringify({ _tag: "StorageUnavailable", reason: "refused" }),
+        status: 503,
+      });
+      yield* Fiber.join(adding);
+      it.limit(4);
+
+      const key = it.registry.get(uploadingState).pending[0]?.key ?? "";
+
+      yield* Fiber.join(yield* it.run(retryUpload(it.registry, key)));
+
+      expect({ files: it.files(), unsent: yield* it.unsent }).toStrictEqual({
+        files: [
+          { failure: "cat.txt is 5 B, over the 4 B limit.", name: "cat.txt", stage: "Failed" },
+        ],
+        unsent: 0,
+      });
+    })
+  );
+
+  it.effect("gives up on a Daemon that never says whether uploads are on, and offers a retry", () =>
+    Effect.gen(function* () {
+      const it = yield* page("", null);
+
+      const adding = yield* it.run(
+        addFilesTo(it.registry, { anchor: 0, files: [fileOf("cat.txt")], place, text: "" })
+      );
+
+      // The window starts once the Daemon was asked.
+      while (!it.asked.includes("GET /api/uploads/status")) {
+        // oxlint-disable-next-line no-await-in-loop -- waits for a condition, not a duration
+        yield* Effect.yieldNow;
+      }
+
+      yield* TestClock.adjust(stallWindow);
+      yield* Fiber.join(adding);
+
+      const [file] = it.registry.get(uploadingState).pending;
+
+      expect({
+        files: it.files(),
+        retryable: file?.stage._tag === "Failed" && retryable(file.stage.failure),
+      }).toStrictEqual({
+        files: [
+          {
+            failure: "The daemon did not answer, so cat.txt was not sent.",
+            name: "cat.txt",
+            stage: "Failed",
+          },
+        ],
+        retryable: true,
+      });
+    })
   );
 });
 
 /**
- * A file sent that the Daemon never answers, the browser saying more was sent once, just
- * short of the stall window, or never, and where it stands just short of the window after.
- * @param progressed - Whether the browser said more was sent.
+ * A file sent that the Daemon never answers, the browser saying some was sent at once, and
+ * then, just short of the stall window, saying more was, saying the same again, or saying
+ * nothing, and where it stands just short of the window after.
+ * @param later - How much the browser said was sent just short of the window, if it did.
  * @returns Where it stands, and whether its send was stopped.
  */
-const stalledAfter = (progressed: boolean) =>
+const stalledAfter = (later: number | undefined) =>
   Effect.gen(function* () {
     const it = yield* page("");
     const short = Duration.subtract(stallWindow, Duration.seconds(1));
@@ -305,32 +382,36 @@ const stalledAfter = (progressed: boolean) =>
 
     const sending = yield* it.sent;
 
+    sending.progress(1, 5);
     yield* TestClock.adjust(short);
 
-    if (progressed) {
-      sending.progress(1, 5);
+    if (later !== undefined) {
+      sending.progress(later, 5);
     }
 
     yield* TestClock.adjust(short);
 
     return {
-      files: it.files(),
+      files: it.files().map((one) => one.stage),
       stopped: yield* Deferred.isDone(sending.stopped),
     };
   });
 
 describe("a stalled upload", () => {
-  it.effect("stops once nothing more was sent for the window, and says so, unless it moved", () =>
+  it.effect("stops once nothing more was sent for the window, and says so", () =>
     Effect.gen(function* () {
-      const still = yield* stalledAfter(false);
-      const moved = yield* stalledAfter(true);
+      const it = yield* page("");
 
-      expect({ moved, still }).toStrictEqual({
-        moved: {
-          files: [{ failure: undefined, name: "cat.txt", stage: "Sending" }],
-          stopped: false,
-        },
-        still: {
+      yield* it.run(
+        addFilesTo(it.registry, { anchor: 0, files: [fileOf("cat.txt")], place, text: "" })
+      );
+
+      const sending = yield* it.sent;
+
+      yield* TestClock.adjust(stallWindow);
+
+      expect({ files: it.files(), stopped: yield* Deferred.isDone(sending.stopped) }).toStrictEqual(
+        {
           files: [
             {
               failure:
@@ -340,7 +421,21 @@ describe("a stalled upload", () => {
             },
           ],
           stopped: true,
-        },
+        }
+      );
+    })
+  );
+
+  it.effect("waits a window again only once more was sent", () =>
+    Effect.gen(function* () {
+      const still = yield* stalledAfter(undefined);
+      const same = yield* stalledAfter(1);
+      const more = yield* stalledAfter(2);
+
+      expect({ more, same, still }).toStrictEqual({
+        more: { files: ["Sending"], stopped: false },
+        same: { files: ["Failed"], stopped: true },
+        still: { files: ["Failed"], stopped: true },
       });
     })
   );
