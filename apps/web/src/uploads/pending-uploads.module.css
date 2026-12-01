@@ -106,8 +106,8 @@
   text-align: end;
 }
 
-/* In a narrow pane or on a phone, the actions go under the file's details, and wrap, so
-   "remove from this message" never pushes the name out of the row. */
+/* In a narrow pane or on a phone, a row with more than one action puts them under the
+   file's details, and wraps them, so they never push the name out of the row. */
 @container (max-width: 36rem) {
   .upload:has(> .actions > :nth-child(2)) {
     grid-template-columns: auto minmax(0, 1fr);

@@ -73,7 +73,7 @@ describe(PendingUploads, () => {
     const { buttons, words } = await seen("kept");
 
     expect({ buttons, words }).toStrictEqual({
-      buttons: ["rename holiday.jpg", "remove holiday.jpg from this message"],
+      buttons: ["rename holiday.jpg", "remove holiday.jpg"],
       words: "holiday.jpg · 2.4 MBhttps://files.example.org/0123456789abcdef/holiday.jpg",
     });
   });

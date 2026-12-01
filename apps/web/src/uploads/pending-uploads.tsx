@@ -129,16 +129,15 @@ const KeptRow = ({
         >
           rename
         </Button>
-        {/* Worded in full, so it is not mistaken for deleting the Upload. */}
         <Button
-          aria-label={`remove ${name} from this message`}
+          aria-label={`remove ${name}`}
           onPress={() => {
             remove(file.key);
           }}
           size="small"
           variant="quiet"
         >
-          remove from this message
+          remove
         </Button>
       </span>
     </li>
