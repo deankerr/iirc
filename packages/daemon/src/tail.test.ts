@@ -1,6 +1,6 @@
 /** The Tail: how many lines it holds, and where each line goes. */
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Logger, Redacted, Stream } from "effect";
+import { Effect, Fiber, Layer, Logger, Redacted, Stream } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
 
 import { layerLogger } from "./daemon.ts";
@@ -102,6 +102,27 @@ describe("what a line keeps", () => {
         ["stored", { duration: 0, name: "store" }],
         ["done", { duration: 250, name: "upload" }],
       ]);
+    }).pipe(Effect.provide(layerTail("0.0.0")))
+  );
+
+  it.effect("keeps a span's whole duration for a line a fiber logs after the span ended", () =>
+    Effect.gen(function* () {
+      const tail = yield* Tail;
+
+      yield* Effect.gen(function* () {
+        const later = yield* Effect.logInfo("after").pipe(
+          Effect.delay("250 millis"),
+          Effect.forkDetach,
+          Effect.withSpan("request")
+        );
+
+        yield* TestClock.adjust("250 millis");
+        yield* Fiber.join(later);
+      }).pipe(Effect.provide(Logger.layer([tail.logger])));
+
+      const [line] = (yield* tail.read).lines;
+
+      expect(line?.span).toStrictEqual({ duration: 0, name: "request" });
     }).pipe(Effect.provide(layerTail("0.0.0")))
   );
 

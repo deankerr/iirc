@@ -6,7 +6,7 @@
  *
  * @packageDocumentation
  */
-import { Context, Effect, Layer, MutableRef, Stream, Tracer } from "effect";
+import { Context, Effect, Exit, Layer, MutableRef, Scope, Stream, Tracer } from "effect";
 import { OtlpSerialization, OtlpTracer } from "effect/observability";
 
 import { OwnerConfiguration } from "./options.ts";
@@ -34,16 +34,13 @@ export const layerTracer = Layer.effectContext(
 );
 
 /**
- * Installs an exporter to an endpoint for as long as the Scope lives: spans made from here
- * on go to it, and as the Scope closes, spans are made by Effect's own Tracer again and
- * what the exporter holds is sent.
+ * An exporter to an endpoint, for as long as the Scope lives: as the Scope closes, what it
+ * holds is sent.
  * @param endpoint - The collector's OTLP/HTTP address, to which `/v1/traces` is added.
  * @param version - The Daemon's version, which the traces name.
- * @returns The effect, in a Scope.
+ * @returns Its Tracer, in a Scope.
  */
-const install = Effect.fnUntraced(function* (endpoint: string, version: string) {
-  const inForce = yield* TracerInForce;
-
+const exporter = Effect.fnUntraced(function* (endpoint: string, version: string) {
   const built = yield* Layer.build(
     OtlpTracer.layer({
       resource: { serviceName: "iirc", serviceVersion: version },
@@ -51,17 +48,13 @@ const install = Effect.fnUntraced(function* (endpoint: string, version: string) 
     }).pipe(Layer.provide(OtlpSerialization.layerJson))
   );
 
-  yield* Effect.acquireRelease(
-    Effect.sync(() => MutableRef.set(inForce, Context.get(built, Tracer.Tracer))),
-    () => Effect.sync(() => MutableRef.set(inForce, Tracer.nativeTracer))
-  );
-
-  yield* Effect.logInfo("Exporting traces").pipe(Effect.annotateLogs({ endpoint }));
+  return Context.get(built, Tracer.Tracer);
 });
 
 /**
- * Follows `telemetry.otlp.endpoint`: an exporter to each address it is set to, the one
- * before removed first, and none while it is unset.
+ * Follows `telemetry.otlp.endpoint`: an exporter to each address it is set to, and none
+ * while it is unset. A new exporter takes the spans before the one it replaces is closed,
+ * so no span is made by an exporter that is sending what it holds for the last time.
  * @param version - The Daemon's version, which the traces name.
  * @returns The Layer, which follows the option for as long as it lives.
  */
@@ -69,19 +62,44 @@ export const layerTraceExport = (version: string) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const owner = yield* OwnerConfiguration;
+      const inForce = yield* TracerInForce;
 
-      // An exporter lives while its stream does, which is until the option changes.
+      // What the exporter in force lives in, which closing it closes.
+      let generation = yield* Scope.make();
+
+      const follow = (endpoint: string | undefined) =>
+        Effect.gen(function* () {
+          const next = yield* Scope.make();
+
+          const tracer =
+            endpoint === undefined
+              ? Tracer.nativeTracer
+              : yield* exporter(endpoint, version).pipe(Scope.provide(next));
+
+          const before = generation;
+
+          generation = next;
+          MutableRef.set(inForce, tracer);
+
+          if (endpoint !== undefined) {
+            yield* Effect.logInfo("Exporting traces").pipe(Effect.annotateLogs({ endpoint }));
+          }
+
+          yield* Scope.close(before, Exit.void);
+        }).pipe(Effect.uninterruptible);
+
+      yield* Effect.addFinalizer(() =>
+        Effect.suspend(() => {
+          MutableRef.set(inForce, Tracer.nativeTracer);
+
+          return Scope.close(generation, Exit.void);
+        })
+      );
+
       yield* owner.changes.pipe(
         Stream.map(({ options }) => options["telemetry.otlp.endpoint"]),
         Stream.changes,
-        Stream.switchMap((endpoint) =>
-          endpoint === undefined
-            ? Stream.empty
-            : Stream.scoped(
-                Stream.fromEffect(install(endpoint, version)).pipe(Stream.concat(Stream.never))
-              )
-        ),
-        Stream.runDrain,
+        Stream.runForEach(follow),
         Effect.forkScoped
       );
     })

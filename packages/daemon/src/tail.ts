@@ -52,7 +52,8 @@ const fieldOf = (value: unknown): TailField =>
   Option.getOrElse(decodeField(value), () => textOf(value));
 
 /**
- * The span a fiber is inside, and how long it has run, as the line is logged.
+ * The span a fiber is inside, and how long it had run as the line is logged, or in all
+ * once it has ended.
  * @param fiber - The fiber that logged.
  * @returns The span, or none outside one, or inside one from another system.
  */
@@ -63,10 +64,14 @@ const spanOf = (fiber: Logger.Options<unknown>["fiber"]): TailSpan | undefined =
     return undefined;
   }
 
-  const now = fiber.getRef(Clock.Clock).currentTimeNanosUnsafe();
+  // A fiber forked inside a span may log after it ends, when its duration is whole.
+  const until =
+    span.status._tag === "Ended"
+      ? span.status.endTime
+      : fiber.getRef(Clock.Clock).currentTimeNanosUnsafe();
 
   return {
-    duration: Math.max(0, Number(now - span.status.startTime) / 1_000_000),
+    duration: Math.max(0, Number(until - span.status.startTime) / 1_000_000),
     name: span.name,
   };
 };
