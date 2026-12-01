@@ -23,6 +23,7 @@ import {
 } from "effect/http-api";
 
 import { UploadId } from "./contract.ts";
+import { maxNameLength } from "./names.ts";
 import { safety } from "./serving.ts";
 import { UploadSettings } from "./settings.ts";
 import { Uploads } from "./uploads.ts";
@@ -73,6 +74,15 @@ export class LinkApi extends HttpApi.make("links").add(
     HttpApiEndpoint.options("options", elsewhere)
   )
 ) {}
+
+/**
+ * How a link is routed: a name may be as long as a safe name is, each code point four bytes
+ * of UTF-8 at most, and each byte three characters once percent-encoded, which passes the
+ * router's default limit of 100 characters a parameter.
+ */
+export const layerLinkRouting = Layer.succeed(HttpRouter.RouterConfig)({
+  maxParamLength: maxNameLength * 4 * 3,
+});
 
 const decodeId = Schema.decodeUnknownOption(UploadId);
 
@@ -141,7 +151,10 @@ export const layerLinkListener: Layer.Layer<never, never, Uploads | UploadSettin
           Layer.provide(LinkHandlers),
           Layer.provide(BunHttpServer.layerHttpServices)
         )
-      ).pipe(Effect.map(Effect.catchCause(() => Effect.succeed(notFound))));
+      ).pipe(
+        Effect.provide(layerLinkRouting),
+        Effect.map(Effect.catchCause(() => Effect.succeed(notFound)))
+      );
 
       // Where it should be bound, from the settings in force and each change of them.
       const addresses = Stream.concat(Stream.fromEffect(settings.current), settings.changes).pipe(

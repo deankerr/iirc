@@ -5,7 +5,8 @@ import { HttpServer } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 import { HttpApiTest } from "effect/http-api";
 
-import { LinkApi, LinkHandlers } from "./link-listener.ts";
+import { LinkApi, LinkHandlers, layerLinkRouting } from "./link-listener.ts";
+import { maxNameLength } from "./names.ts";
 import { layerUploads } from "./service.ts";
 import { safety } from "./serving.ts";
 import { StoreUnavailable, UploadStore } from "./store.ts";
@@ -39,7 +40,8 @@ const uploads = layerUploads.pipe(
 
 const listener = Layer.mergeAll(
   LinkHandlers.pipe(Layer.provideMerge(uploads)),
-  HttpServer.layerServices
+  HttpServer.layerServices,
+  layerLinkRouting
 );
 
 /** Keeps `hello world` as `notes.txt`, and answers its id and name. */
@@ -93,6 +95,31 @@ describe("the link listener", () => {
         },
         { body: "", headers: { "content-range": undefined, etag: `"${id}"` }, status: 304 },
       ]);
+    }).pipe(Effect.provide(listener))
+  );
+
+  it.effect("opens a link whose name is as long as a name may be, in letters outside ASCII", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const client = yield* HttpApiTest.groups(LinkApi, ["link"]);
+
+      // Each of these letters is four bytes, so twelve characters once percent-encoded.
+      const { id, name } = yield* uploads.upload(
+        Stream.make(new TextEncoder().encode("hello world")),
+        Option.some(`${"𝒜".repeat(maxNameLength)}.txt`)
+      );
+
+      const response = yield* client.link.file({
+        headers: {},
+        params: { id, name },
+        responseMode: "response-only",
+      });
+
+      expect(yield* seen(response)).toStrictEqual({
+        body: "hello world",
+        headers: {},
+        status: 200,
+      });
     }).pipe(Effect.provide(listener))
   );
 

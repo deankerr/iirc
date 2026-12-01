@@ -1,11 +1,22 @@
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { Duration, Effect, Layer, Logger, Option, References, Stream } from "effect";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Logger,
+  Option,
+  References,
+  Stream,
+} from "effect";
 import { Headers, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { layerUploads } from "./service.ts";
 import type { Settings } from "./settings.ts";
+import { UploadStore } from "./store.ts";
 import { layerMemoryStore, layerSettings, settingsOn } from "./testing.ts";
 import { Uploads } from "./uploads.ts";
 
@@ -118,6 +129,51 @@ describe("an upload that is not kept", () => {
       expect([...held.keys()]).toStrictEqual([atLimit.id]);
     }).pipe(Effect.provide(service(settingsOn({ maxSize: 10 }), held)))
   );
+
+  it.effect("is never bytes without a row, however late it is interrupted", () => {
+    const stored = new Map<string, Uint8Array>();
+    const putDone = Deferred.makeUnsafe<undefined>();
+
+    // A put that finishes whole, then lets the test interrupt the upload just after it.
+    const store = Layer.effect(
+      UploadStore,
+      UploadStore.pipe(
+        Effect.map((memory) =>
+          UploadStore.of({
+            ...memory,
+            put: (key, bytes) =>
+              Effect.uninterruptible(
+                memory.put(key, bytes).pipe(Effect.andThen(Deferred.succeed(putDone, undefined)))
+              ),
+          })
+        )
+      )
+    ).pipe(Layer.provide(layerMemoryStore(stored)));
+
+    return Effect.gen(function* () {
+      const uploading = yield* Effect.forkChild(upload("a.txt", "hello"));
+
+      yield* Deferred.await(putDone);
+      yield* Fiber.interrupt(uploading);
+
+      const listed = yield* (yield* Uploads).list({});
+
+      expect(listed.uploads.map(({ id }) => id)).toStrictEqual([...stored.keys()]);
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(settingsOn()),
+              SqliteClient.layer({ filename: ":memory:" })
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    );
+  });
 
   it.effect("is an empty file, refused", () =>
     Effect.gen(function* () {

@@ -87,6 +87,13 @@ export const defaultListen: Listen = { host: "127.0.0.1", port: 7667 };
  */
 const gracefulShutdownTimeout = Duration.millis(500);
 
+/**
+ * No limit of Bun's on a request's body, whose own of 128 MiB would refuse an upload
+ * `uploads.maxSize` allows, unread and unlogged. An upload is bounded by that option as it
+ * is read, and every other body by `maxBodySize` in `handlers.ts`.
+ */
+const maxRequestBodySize = Number.MAX_SAFE_INTEGER;
+
 /** Closes the Runtime's Scope. Closing it again does nothing. */
 class StopRuntime extends Context.Service<StopRuntime, Effect.Effect<void>>()(
   "@iirc/daemon/StopRuntime"
@@ -311,7 +318,12 @@ export const layerDaemon = <E = never>(
     Layer.provideMerge(
       HttpRouter.serve(Layer.merge(ApiRoutes, beside), { disableLogger: true }).pipe(
         Layer.provideMerge(
-          BunHttpServer.layer({ gracefulShutdownTimeout, hostname: listen.host, port: listen.port })
+          BunHttpServer.layer({
+            gracefulShutdownTimeout,
+            hostname: listen.host,
+            maxRequestBodySize,
+            port: listen.port,
+          })
         )
       )
     ),

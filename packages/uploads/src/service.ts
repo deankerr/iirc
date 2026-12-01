@@ -277,35 +277,45 @@ export const layerUploads: Layer.Layer<
             "uploads.received.type": kind.type,
           });
 
-          yield* store
-            .put(id, Stream.concat(Stream.fromIterable(held), rest))
-            .pipe(
-              Effect.catchIf(
-                (error): error is StoreUnavailable => error instanceof StoreUnavailable,
-                storageUnavailable
-              )
-            );
+          // An interruption can land as the put returns, after the store kept the bytes, so
+          // a put that does not succeed is followed by a delete, and one that does by the
+          // row, neither of which can be interrupted. No bytes are left that no row finds.
+          const kept = yield* Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function* () {
+              yield* restore(store.put(id, Stream.concat(Stream.fromIterable(held), rest))).pipe(
+                Effect.onExit((exit) =>
+                  Exit.isSuccess(exit) ? Effect.void : Effect.ignore(store.delete(id))
+                ),
+                Effect.catchIf(
+                  (error): error is StoreUnavailable => error instanceof StoreUnavailable,
+                  storageUnavailable
+                )
+              );
 
-          const kept: Row = {
-            ...row,
-            size: yield* Ref.get(received),
-            uploadedAt: Instant.make(yield* Clock.currentTimeMillis),
-          };
+              const recorded: Row = {
+                ...row,
+                size: yield* Ref.get(received),
+                uploadedAt: Instant.make(yield* Clock.currentTimeMillis),
+              };
 
-          // Bytes with no row would be kept for nothing and never found, so they go.
-          yield* rows.insert(kept).pipe(
-            Effect.catchTag("SqlError", (error) =>
-              store.delete(id).pipe(
-                Effect.ignore,
-                Effect.andThen(
-                  Effect.fail(
-                    new StorageUnavailable({
-                      reason: `Could not record the upload: ${error.message}`,
-                    })
+              // Bytes with no row would be kept for nothing and never found, so they go.
+              yield* rows.insert(recorded).pipe(
+                Effect.catchTag("SqlError", (error) =>
+                  store.delete(id).pipe(
+                    Effect.ignore,
+                    Effect.andThen(
+                      Effect.fail(
+                        new StorageUnavailable({
+                          reason: `Could not record the upload: ${error.message}`,
+                        })
+                      )
+                    )
                   )
                 )
-              )
-            )
+              );
+
+              return recorded;
+            })
           );
 
           return uploadOf(now, kept);
