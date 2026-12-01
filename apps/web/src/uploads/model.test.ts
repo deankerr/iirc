@@ -959,8 +959,8 @@ describe("removing a file kept from its message", () => {
   });
 
   it.each([
-    ["every place it stands", "look L and L", "look and"],
-    ["twice side by side", "look L L", "look"],
+    ["leaving a copy the Owner made", "look L and L", `look and ${link}`],
+    ["leaving a copy beside it", "look L L", `look ${link}`],
     ["before a new line", "look L\nthere", "look\nthere"],
   ])("takes the link out %s", (_case, then, left) => {
     expect(removedFrom("look", 4, then)).toBe(left);
@@ -1051,9 +1051,42 @@ describe("removing a file kept from its message", () => {
     );
   });
 
-  it("keeps the formatting of the text between two places it stands", () => {
-    expect(removedFrom("look", 4, "look L \u0002bold\u0002 L end")).toBe(
-      textOf({ composers: typed(initialComposers, "look \u0002bold\u0002 end") })
+  it("leaves another link a word of its own beside a copy of its own", () => {
+    const put = kept("hello", 3, "a", "b");
+    const a = "https://f.test/a";
+    const b = "https://f.test/b";
+    const copied = typed(put.composers, `hel ${a} ${a} ${b} lo`);
+    const state = { composers: copied, uploading: followed(put.uploading, put.composers, copied) };
+
+    expect(textOf({ composers: removed(state.uploading, state.composers, "a").composers })).toBe(
+      `hel ${a} ${b} lo`
+    );
+  });
+
+  it("takes over a space only where it stands, not at a copy the Owner made", () => {
+    const put = kept("hello", 3, "a", "b");
+    const b = "https://f.test/b";
+    const copied = typed(put.composers, `${textOf(put)}\ncaption ${b}\nnext`);
+    let state = { composers: copied, uploading: followed(put.uploading, put.composers, copied) };
+
+    for (const key of ["a", "b"]) {
+      const after = removed(state.uploading, state.composers, key);
+
+      state = { composers: after.composers, uploading: after.state };
+    }
+
+    expect(textOf(state)).toBe(`hello\ncaption ${b}\nnext`);
+  });
+
+  it("keeps the formatting of a caption that begins as the link does under a command", () => {
+    const put = kept("look", 4, "a");
+    const before = typed(put.composers, "look https://f.test/a \u0002https\u0002 is a scheme");
+    const composers = commandStarted(before, place, "/go ");
+    const uploading = followed(followed(put.uploading, put.composers, before), before, composers);
+    const after = removed(uploading, composers, "a");
+
+    expect(draftOf(after.composers, place).aside?.text).toBe(
+      textOf({ composers: typed(initialComposers, "look \u0002https\u0002 is a scheme") })
     );
   });
 

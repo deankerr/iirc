@@ -16,13 +16,7 @@
  */
 import type { Aliases, Upload, UploadsStatus } from "@iirc/api";
 import { typesCredential } from "@iirc/frontend/commands";
-import {
-  draftOf,
-  filesTextOf,
-  linesOf,
-  reduceComposers,
-  withFilesText,
-} from "@iirc/frontend/composer";
+import { draftOf, filesTextOf, linesOf, withFilesText } from "@iirc/frontend/composer";
 import type { Composers, Place } from "@iirc/frontend/composer";
 import { plainOf } from "@iirc/frontend/formatting";
 import { sizeText } from "@iirc/frontend/uploads";
@@ -917,81 +911,60 @@ export const cutAt = (at: number, cuts: readonly Cut[]): number => {
 };
 
 /**
- * What taking a link out of a text takes, wherever it stands: the link, and each space
- * `insertLink` put beside it, where that space is still there, so the text reads as it did
- * before the link went in, and a space the Owner typed stays. A space that now stands
- * between it and another link put in keeps that link a word of its own, so it stays, and
- * that link takes it over as one put beside it.
+ * What taking a link out of a text at one place takes: the link, and each space `insertLink`
+ * put beside it, where that space is still there, so the text reads as it did before the
+ * link went in, and a space the Owner typed stays. A space that is all that would keep a
+ * neighbouring link from running into the text on the other side stays, and that link
+ * takes it over as one put beside it.
  * @param text - The text.
+ * @param at - Where the link begins.
  * @param link - The link.
  * @param spaces - Which sides of it a space was put on.
- * @param others - The other links put into the same text.
- * @returns What to take out, in order and apart, and the link that now owns the space on
- *   each side, if one does.
+ * @param neighbours - Every other link that may stand beside it.
+ * @returns What to take out, and the link that now owns the space on each side, if one does.
  */
-const cutsOf = (text: string, link: string, spaces: Spaces, others: readonly string[]) => {
-  const cuts: Cut[] = [];
+const cutOf = (
+  text: string,
+  at: number,
+  link: string,
+  spaces: Spaces,
+  neighbours: readonly string[]
+) => {
+  const end = at + link.length;
+  const ahead = neighbours.find((other) => text.slice(0, at - 1).endsWith(other));
+  const behind = neighbours.find((other) => text.startsWith(other, end + 1));
+  const putBefore = spaces.before && text[at - 1] === " ";
+  const putAfter = spaces.after && text[end] === " ";
+  let start = putBefore ? at - 1 : at;
+  let to = putAfter ? end + 1 : end;
   let before: string | undefined;
   let after: string | undefined;
 
-  for (const at of placesOf(text, link)) {
-    const taken = cuts.at(-1)?.end ?? 0;
-    const end = at + link.length;
-    const ahead = others.find((other) => text.slice(0, at - 1).endsWith(other));
-    const behind = others.find((other) => text.startsWith(other, end + 1));
-    const putBefore = spaces.before && at - 1 >= taken && text[at - 1] === " ";
-    const putAfter = spaces.after && text[end] === " ";
-    let start = putBefore ? at - 1 : at;
-    let to = putAfter ? end + 1 : end;
-
-    // A space stays where it is all that would keep the link beyond it from running into
-    // the text on the other side.
-    if (putBefore && ahead !== undefined && spaced(text[to])) {
-      start = at;
-      before = ahead;
-    }
-
-    if (putAfter && behind !== undefined && spaced(text[start - 1])) {
-      to = end;
-      after = behind;
-    }
-
-    cuts.push({ end: to, start });
+  if (putBefore && ahead !== undefined && spaced(text[to])) {
+    start = at;
+    before = ahead;
   }
 
-  return { after, before, cuts };
+  if (putAfter && behind !== undefined && spaced(text[start - 1])) {
+    to = end;
+    after = behind;
+  }
+
+  return { after, before, cut: { end: to, start } };
 };
 
 /**
- * A draft with stretches taken out of its text, one edit each, the last first, so each is
- * where it was found. Each says where the caret is after it, so the formatting of the text
- * around it stays with that text, even where it repeats what was taken out.
+ * A draft with a stretch taken out of its text, placed by where the caret is after it, so
+ * the formatting of the text around it stays with that text, even where that text repeats
+ * what was taken out.
  * @param composers - The composers.
  * @param place - The draft's place.
  * @param text - Its plain text.
- * @param cuts - What to take out, in order and apart.
+ * @param cut - What to take out.
  * @returns The composers after.
  */
-const cutFrom = (
-  composers: Composers,
-  place: Place,
-  text: string,
-  cuts: readonly Cut[]
-): Composers => {
-  let after = composers;
-  let left = text;
-
-  for (const { end, start } of cuts.toReversed()) {
-    left = `${left.slice(0, start)}${left.slice(end)}`;
-    // A draft set aside has no caret, so its edit is placed from the text alone.
-    after =
-      draftOf(after, place).aside === undefined
-        ? reduceComposers(after, { _tag: "Edited", caret: start, text: left, timeline: place })
-        : withFilesText(after, place, left);
-  }
-
-  return after;
-};
+const cutFrom = (composers: Composers, place: Place, text: string, { end, start }: Cut) =>
+  withFilesText(composers, place, `${text.slice(0, start)}${text.slice(end)}`, start);
 
 /**
  * A file kept that takes over a space a link removed beside it had put there: the one after
@@ -1029,10 +1002,11 @@ export interface Removed {
 }
 
 /**
- * A file kept was removed from its Message: its link is taken out of its draft wherever it
- * stands, with each space put beside it, and it is let go of. Every other anchor there follows,
- * by `cutAt`. The Upload itself is untouched, so its link still opens. Where the Owner edited
- * the link away already, the draft stays as it is.
+ * A file kept was removed from its Message: the link it put into its draft is taken out,
+ * where it stands nearest the file's anchor, with each space put beside it, and the file is
+ * let go of. A copy of the link the Owner made stays, as their own text. Every other anchor
+ * there follows, by `cutAt`. The Upload itself is untouched, so its link still opens. Where
+ * the Owner edited the link away already, the draft stays as it is.
  * @param state - What is pending.
  * @param composers - The composers.
  * @param key - The file's key.
@@ -1045,30 +1019,44 @@ export const removed = (state: Uploading, composers: Composers, key: string): Re
     return { composers, cut: undefined, state };
   }
 
-  const { place } = file;
+  const { anchor, place } = file;
+  const { link } = file.stage.upload;
   const text = plainOf(filesTextOf(composers, place));
-
-  const others = state.pending.flatMap((one) =>
-    one.key !== key && one.place === place && one.stage._tag === "Kept"
-      ? [one.stage.upload.link]
-      : []
-  );
-
-  const { after, before, cuts } = cutsOf(text, file.stage.upload.link, file.stage.spaces, others);
   const left = without(state, key);
 
-  if (cuts.length === 0) {
+  let at: number | undefined;
+
+  // The copy nearest its anchor is the one it put in; any other the Owner made.
+  for (const one of placesOf(text, link)) {
+    if (at === undefined || Math.abs(one - anchor) < Math.abs(at - anchor)) {
+      at = one;
+    }
+  }
+
+  if (at === undefined) {
     return { composers, cut: undefined, state: left };
   }
 
+  // A copy of its own link stands beside it as any other link does.
+  const neighbours = [
+    link,
+    ...state.pending.flatMap((one) =>
+      one.key !== key && one.place === place && one.stage._tag === "Kept"
+        ? [one.stage.upload.link]
+        : []
+    ),
+  ];
+
+  const { after, before, cut } = cutOf(text, at, link, file.stage.spaces, neighbours);
+
   return {
-    composers: cutFrom(composers, place, text, cuts),
-    cut: draftOf(composers, place).aside === undefined ? { cuts, place } : undefined,
+    composers: cutFrom(composers, place, text, cut),
+    cut: draftOf(composers, place).aside === undefined ? { cuts: [cut], place } : undefined,
     state: {
       ...left,
       pending: left.pending.map((one) =>
         one.place === place
-          ? handedOver({ ...one, anchor: cutAt(one.anchor, cuts) }, before, after)
+          ? handedOver({ ...one, anchor: cutAt(one.anchor, [cut]) }, before, after)
           : one
       ),
     },
