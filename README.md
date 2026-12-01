@@ -100,7 +100,7 @@ The web frontend installs as an app from the browser. Installing needs a secure 
 
 ## Keep uploads in a bucket
 
-Uploads are kept under the data directory unless you choose a bucket. Any S3-compatible service works, such as AWS S3, Cloudflare R2, Backblaze B2 or MinIO. The Daemon makes nothing in it, so create the bucket first, and keep it private: links are answered by the Daemon's upload server, never by the bucket. Give the Daemon a key that can read, write and delete objects in that bucket alone.
+Uploads are kept under the data directory unless you choose a bucket. Any S3-compatible service works, such as AWS S3, Cloudflare R2, Backblaze B2 or MinIO. The Daemon makes nothing in it, so create the bucket first, and keep it private: links are answered by the Daemon's upload server, never by the bucket. Give the Daemon a key that can read, write and delete objects in that bucket alone, list it, and abort a multipart upload. On AWS that is `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` and `s3:AbortMultipartUpload`: without `s3:ListBucket`, AWS answers a missing file as access denied, so its link says storage is unavailable rather than not found.
 
 Set `storage.type` to `s3`, then the bucket's options, such as from the Composer:
 

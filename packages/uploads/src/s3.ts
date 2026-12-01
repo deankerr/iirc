@@ -59,8 +59,8 @@ export const s3Store = (bucket: BucketSettings): UploadStore["Service"] => {
     // `write` takes no signal, so the body is the only way to stop it. The stream is pulled
     // in this Effect's own scope, one chunk each time Bun reads, so an interrupted put errors
     // the body, waits for the write to settle, and only then interrupts the pull and closes
-    // the stream. Once Bun has read the stream's end, the bytes are all sent or buffered and
-    // the write runs to completion, so the object exists, as a put that completed leaves it.
+    // the stream. Once Bun has read the stream's end, erroring the body no longer stops the
+    // write, so a write that completes all the same is deleted, and the key holds nothing.
     put: <E>(key: string, bytes: Stream.Stream<Uint8Array, E>) =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -116,7 +116,12 @@ export const s3Store = (bucket: BucketSettings): UploadStore["Service"] => {
               Exit.hasInterrupts(exit)
                 ? Effect.promise(async () => {
                     body.abandon();
-                    await Promise.allSettled([writing]);
+
+                    const [settled] = await Promise.allSettled([writing]);
+
+                    if (settled.status === "fulfilled") {
+                      await client.delete(key).catch(() => false);
+                    }
                   })
                 : Effect.void
           ).pipe(
@@ -133,72 +138,38 @@ export const s3Store = (bucket: BucketSettings): UploadStore["Service"] => {
         })
       ),
 
-    // Whether the key is held is learnt from a GET, by reading its first chunk, since a HEAD
-    // cannot tell a missing key from a missing bucket. Bun reads `slice(n, n)` as the one
-    // byte at `n`, so an empty range reads that byte, to learn whether the key is held, and
-    // gives none of it.
+    // Whether the key is held is learnt from a GET of the range's first byte, read whole
+    // before the bytes are, since a HEAD cannot tell a missing key from a missing bucket.
+    // Nothing is opened that the caller must run to close: the bytes are a GET of their own,
+    // made only when the stream runs. A range is never passed to Bun empty, since Bun reads
+    // `slice(n, n)` as the one byte at `n`.
     read: (key, range) =>
       Effect.gen(function* () {
         const file = client.file(key);
+        const start = range?.start ?? 0;
 
-        const reader = (
-          range === undefined ? file : file.slice(range.start, Math.max(range.end, range.start + 1))
-        )
-          .stream()
-          .getReader();
+        const held = yield* attempt(async () => await file.slice(start, start + 1).bytes()).pipe(
+          Effect.as(true),
+          Effect.catch((error): Effect.Effect<boolean, StoreMissing | StoreUnavailable> => {
+            if (error._tag === "Missing") {
+              return Effect.fail(new StoreMissing());
+            }
 
-        const cancel = Effect.ignore(
-          Effect.tryPromise(async () => {
-            await reader.cancel();
+            return error._tag === "PastTheEnd"
+              ? Effect.succeed(false)
+              : Effect.fail(unavailable(error));
           })
         );
 
-        const first: Option.Option<Uint8Array> = yield* attempt(
-          async () => await reader.read()
-        ).pipe(
-          Effect.map((read) => (read.done ? Option.none() : Option.some(read.value))),
-          Effect.catch(
-            (error): Effect.Effect<Option.Option<Uint8Array>, StoreMissing | StoreUnavailable> => {
-              if (error._tag === "Missing") {
-                return Effect.fail(new StoreMissing());
-              }
-
-              return error._tag === "PastTheEnd"
-                ? Effect.succeedNone
-                : Effect.fail(unavailable(error));
-            }
-          ),
-          Effect.onError(() => cancel)
-        );
-
-        if (Option.isNone(first) || (range !== undefined && range.end <= range.start)) {
-          yield* cancel;
-
+        if (!held || (range !== undefined && range.end <= range.start)) {
           return Stream.empty;
         }
 
-        const rest = new ReadableStream<Uint8Array>({
-          cancel: async (reason) => {
-            await reader.cancel(reason);
-          },
-          pull: async (into) => {
-            const read = await reader.read();
-
-            if (read.done) {
-              into.close();
-            } else {
-              into.enqueue(read.value);
-            }
-          },
+        return Stream.fromReadableStream({
+          evaluate: () =>
+            (range === undefined ? file : file.slice(range.start, range.end)).stream(),
+          onError: (cause) => unavailable(bucketFailureOf(cause)),
         });
-
-        return Stream.concat(
-          Stream.succeed(first.value),
-          Stream.fromReadableStream({
-            evaluate: () => rest,
-            onError: (cause) => unavailable(bucketFailureOf(cause)),
-          })
-        );
       }),
   };
 };
