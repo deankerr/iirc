@@ -125,6 +125,14 @@ const exporting = (to: string) =>
     )
   );
 
+/** Waits for the Tail to say that traces go nowhere. */
+const stopped = Tail.use((tail) =>
+  tail.follow().pipe(
+    Stream.filter((line) => line.message === "Stopped exporting traces"),
+    Stream.runHead
+  )
+);
+
 /**
  * A span that ends at once.
  * @param name - Its name.
@@ -163,36 +171,42 @@ describe("exporting traces", () => {
     })
   );
 
-  it.effect("loses no span made while the collector before is still being sent to", () =>
-    Effect.gen(function* () {
-      const sent = yield* Queue.unbounded<Sent>();
-      const answered = yield* Latch.make();
-      const before = "http://before.test:4318";
-      const after = "http://after.test:4318";
+  it.effect(
+    "loses no span, and sends none after an unset, while the collector before is still being sent to",
+    () =>
+      Effect.gen(function* () {
+        const sent = yield* Queue.unbounded<Sent>();
+        const answered = yield* Latch.make();
+        const before = "http://before.test:4318";
+        const after = "http://after.test:4318";
 
-      const both = yield* inDaemon(
-        // The collector before answers only when let.
-        collectors(sent, (url) => (url.startsWith(before) ? answered.await : Effect.void)),
-        Effect.gen(function* () {
-          yield* setEndpoint(before);
-          yield* exporting(before);
-          yield* span("to the one before");
+        const both = yield* inDaemon(
+          // The collector before answers only when let.
+          collectors(sent, (url) => (url.startsWith(before) ? answered.await : Effect.void)),
+          Effect.gen(function* () {
+            yield* setEndpoint(before);
+            yield* exporting(before);
+            yield* span("to the one before");
 
-          yield* setEndpoint(after);
-          yield* exporting(after);
-          yield* span("while the one before sends");
-          yield* answered.open;
+            yield* setEndpoint(after);
+            yield* exporting(after);
+            yield* span("while the one before sends");
 
-          yield* setEndpoint(undefined);
+            // Unset before the one before answers, as later changes wait for no collector.
+            yield* setEndpoint(undefined);
+            yield* stopped;
+            yield* span("after unset");
+            yield* answered.open;
 
-          return [yield* Queue.take(sent), yield* Queue.take(sent)];
-        })
-      );
+            return [yield* Queue.take(sent), yield* Queue.take(sent)];
+          })
+        );
 
-      expect(both).toStrictEqual([
-        { spans: ["to the one before"], url: `${before}/v1/traces` },
-        { spans: ["while the one before sends"], url: `${after}/v1/traces` },
-      ]);
-    })
+        // Each collector is sent its own spans, in whichever order they answer.
+        expect(both.toSorted((one, other) => one.url.localeCompare(other.url))).toStrictEqual([
+          { spans: ["while the one before sends"], url: `${after}/v1/traces` },
+          { spans: ["to the one before"], url: `${before}/v1/traces` },
+        ]);
+      })
   );
 });

@@ -6,7 +6,7 @@
  *
  * @packageDocumentation
  */
-import { Context, Effect, Exit, Layer, MutableRef, Scope, Stream, Tracer } from "effect";
+import { Context, Effect, Exit, FiberSet, Layer, MutableRef, Scope, Stream, Tracer } from "effect";
 import { OtlpSerialization, OtlpTracer } from "effect/observability";
 
 import { OwnerConfiguration } from "./options.ts";
@@ -54,7 +54,8 @@ const exporter = Effect.fnUntraced(function* (endpoint: string, version: string)
 /**
  * Follows `telemetry.otlp.endpoint`: an exporter to each address it is set to, and none
  * while it is unset. A new exporter takes the spans before the one it replaces is closed,
- * so no span is made by an exporter that is sending what it holds for the last time.
+ * so no span is made by an exporter that is sending what it holds for the last time, and
+ * that one sends it beside the follower, so a slow collector holds up no later change.
  * @param version - The Daemon's version, which the traces name.
  * @returns The Layer, which follows the option for as long as it lives.
  */
@@ -63,6 +64,9 @@ export const layerTraceExport = (version: string) =>
     Effect.gen(function* () {
       const owner = yield* OwnerConfiguration;
       const inForce = yield* TracerInForce;
+
+      // The exporters replaced, each sending what it holds for the last time.
+      const retiring = yield* FiberSet.make();
 
       // What the exporter in force lives in, which closing it closes.
       let generation = yield* Scope.make();
@@ -77,22 +81,29 @@ export const layerTraceExport = (version: string) =>
               : yield* exporter(endpoint, version).pipe(Scope.provide(next));
 
           const before = generation;
+          const replaced = MutableRef.get(inForce);
 
           generation = next;
           MutableRef.set(inForce, tracer);
 
           if (endpoint !== undefined) {
             yield* Effect.logInfo("Exporting traces").pipe(Effect.annotateLogs({ endpoint }));
+          } else if (replaced !== Tracer.nativeTracer) {
+            yield* Effect.logInfo("Stopped exporting traces");
           }
 
-          yield* Scope.close(before, Exit.void);
+          yield* FiberSet.run(retiring, Scope.close(before, Exit.void));
         }).pipe(Effect.uninterruptible);
 
+      // As the Daemon stops, the last exporter is closed, and every one closing is waited
+      // for, before the fibers left are interrupted.
       yield* Effect.addFinalizer(() =>
         Effect.suspend(() => {
           MutableRef.set(inForce, Tracer.nativeTracer);
 
-          return Scope.close(generation, Exit.void);
+          return Scope.close(generation, Exit.void).pipe(
+            Effect.andThen(FiberSet.awaitEmpty(retiring))
+          );
         })
       );
 
