@@ -177,6 +177,30 @@ describe("the link listener", () => {
     }).pipe(Effect.provide(listener))
   );
 
+  it.effect("opens a link shared before a rename, and answers 404 once it is deleted", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const { id, name } = yield* kept;
+      const client = yield* HttpApiTest.groups(LinkApi, ["link"]);
+
+      const open = (at: string) =>
+        client.link
+          .file({ headers: {}, params: { id, name: at }, responseMode: "response-only" })
+          .pipe(Effect.map(({ status }) => status));
+
+      const renamed = yield* uploads.rename(id, "renamed.txt");
+      const afterRename = yield* Effect.all([open(name), open(renamed.name)]);
+
+      yield* uploads.delete(id);
+
+      expect([renamed.name, afterRename, yield* open(name)]).toStrictEqual([
+        "renamed.txt",
+        [200, 200],
+        404,
+      ]);
+    }).pipe(Effect.provide(listener))
+  );
+
   it.effect("answers 503 while the store cannot be read", () =>
     Effect.gen(function* () {
       const { id, name } = yield* kept;

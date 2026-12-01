@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -389,7 +389,7 @@ describe("the compiled iirc", () => {
   );
 
   it(
-    "keeps an uploaded file on disk, and its link opens on the upload server and nothing else does",
+    "keeps an uploaded file on disk, its link opens on the upload server and nothing else does, through a rename and until it is deleted",
     { timeout: 60_000 },
     async () => {
       const dataDir = path.join(directory, "uploading-data");
@@ -420,6 +420,7 @@ describe("the compiled iirc", () => {
           set("uploads.listen", new URL(listener).host),
           set("uploads.publicUrl", listener),
           set("uploads.maxSize", 200_000_000),
+          set("uploads.expireAfter", 1),
         ]);
 
         const bytes = new TextEncoder().encode("hello from iirc, kept on disk");
@@ -430,7 +431,12 @@ describe("the compiled iirc", () => {
         );
 
         const upload = Schema.decodeUnknownSync(
-          Schema.Struct({ id: Schema.String, link: Schema.String })
+          Schema.Struct({
+            expiresAt: Schema.Finite,
+            id: Schema.String,
+            link: Schema.String,
+            uploadedAt: Schema.Finite,
+          })
         )(await uploaded.json());
 
         // The link listener binds once the options reach it, so it is asked until it answers.
@@ -456,34 +462,80 @@ describe("the compiled iirc", () => {
           method: "POST",
         });
 
-        const largeSize = large.ok
-          ? Schema.decodeUnknownSync(Schema.Struct({ size: Schema.Finite }))(await large.json())
-              .size
+        const largeUpload = large.ok
+          ? Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, size: Schema.Finite }))(
+              await large.json()
+            )
           : undefined;
+
+        const largeSize = largeUpload?.size;
+        const largeId = largeUpload?.id;
 
         const elsewhere = await fetch(`${listener}/api/health`);
 
+        // The storage read puts, reads and deletes a probe in the directory the files are in.
+        const storageRead = await fetch(`${base}/api/uploads/storage`, { headers: authorization });
+        const storage: unknown = await storageRead.json();
+        const stored = new Set(readdirSync(path.join(dataDir, "uploads")));
+        const onDisk = new Uint8Array(readFileSync(path.join(dataDir, "uploads", upload.id)));
+
+        const renamed = await fetch(`${base}/api/uploads/${upload.id}`, {
+          body: JSON.stringify({ name: "renamed.txt" }),
+          headers: { ...authorization, "content-type": "application/json" },
+          method: "PATCH",
+        });
+
+        const oldLink = await fetch(upload.link);
+
+        const deleted = await fetch(`${base}/api/uploads/${upload.id}`, {
+          headers: authorization,
+          method: "DELETE",
+        });
+
+        const goneLink = await fetch(upload.link);
+
         expect({
+          afterDelete: goneLink.status,
+          afterRename: oldLink.status,
           body: new Uint8Array(await opened.arrayBuffer()),
           csp: opened.headers.get("content-security-policy"),
+          deleted: deleted.status,
           elsewhere: elsewhere.status,
+          expiresIn: upload.expiresAt - upload.uploadedAt,
           large: { size: largeSize, status: large.status },
+          leftOnDisk: existsSync(path.join(dataDir, "uploads", upload.id)),
           link: upload.link,
           nosniff: opened.headers.get("x-content-type-options"),
-          onDisk: new Uint8Array(readFileSync(path.join(dataDir, "uploads", upload.id))),
+          onDisk,
           options,
           range: { body: await ranged.text(), status: ranged.status },
+          renamed: renamed.status,
+          storage,
+          stored,
           uploaded: uploaded.status,
         }).toStrictEqual({
+          afterDelete: 404,
+          afterRename: 200,
           body: bytes,
           csp: "sandbox allow-downloads; default-src 'none'",
+          deleted: 204,
           elsewhere: 404,
+          expiresIn: 86_400_000,
           large: { size: 130 * 1024 * 1024, status: 200 },
+          leftOnDisk: false,
           link: `${listener}/${upload.id}/my-notes.txt`,
           nosniff: "nosniff",
           onDisk: bytes,
-          options: [200, 200, 200],
+          options: [200, 200, 200, 200],
           range: { body: "from", status: 206 },
+          renamed: 200,
+          storage: {
+            probe: { _tag: "Reachable" },
+            store: "disk",
+            totalBytes: bytes.length + 130 * 1024 * 1024,
+            uploadCount: 2,
+          },
+          stored: new Set([upload.id, largeId]),
           uploaded: 200,
         });
       } finally {
