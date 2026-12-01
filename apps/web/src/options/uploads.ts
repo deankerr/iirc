@@ -1,22 +1,25 @@
 /**
- * The Uploads view's, as atoms: followed from the Daemon while the
- * page is signed in and a Pane shows the Uploads, so another device's Upload shows without a
- * reload, read a page at a time, and forgotten on signing out. The stream also says which
- * Uploads' bytes the Daemon found gone, whole, and a row asks only whether its own is. The
- * first page says how far it was read, and the stream is followed after that, or after the
- * last Change folded in when following again, so nothing is missed and nothing is given twice. An Upload's link
- * is derived from the public URL in force as it is drawn, never held, so a new public URL
- * changes every link copied from then on. Renaming and deleting one are sent from here,
- * from the list and from the composer alike, and the Daemon's answer goes to the list at
- * once, ahead of the Change the stream gives for it.
+ * The Uploads view's, as atoms: read while the page is signed in and a Pane shows the
+ * Uploads, a page at a time, and forgotten on signing out. The Daemon no longer streams
+ * Upload Changes, so what another device does shows only once the list is read again, and it
+ * no longer says where an Upload was said, which Uploads are deleted, or whose bytes are
+ * gone. An Upload's link is derived from the public URL in force as it is drawn, never
+ * held. Renaming and deleting one are sent from here, from the list and from the composer
+ * alike, and the Daemon's answer goes to the list at once.
  *
  * @packageDocumentation
  */
-import type { Upload, UploadId, UploadsQuery } from "@iirc/api";
+import type { UploadId, UploadsQuery } from "@iirc/api";
 import { ownerShown } from "@iirc/frontend/options";
-import { initialUploadEdits, linkOf, reduceUploadEdits } from "@iirc/frontend/uploads";
-import type { EditFailure, UploadEditsEvent } from "@iirc/frontend/uploads";
-import { Effect, Schedule, Stream } from "effect";
+import {
+  deletedBy,
+  initialUploadEdits,
+  linkOf,
+  reduceUploadEdits,
+  uploadOf,
+} from "@iirc/frontend/uploads";
+import type { EditFailure, Upload, UploadEditsEvent } from "@iirc/frontend/uploads";
+import { Clock, Effect } from "effect";
 import { Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
 
@@ -76,11 +79,11 @@ const edited = (registry: AtomRegistry.AtomRegistry, event: UploadEditsEvent) =>
 type Edit = { readonly of: "Rename"; readonly name: string } | { readonly of: "Delete" };
 
 /**
- * What a rename or a delete came to: `Done`, with the Upload as the Daemon answered it,
- * `Failed`, or `SignedOut`, the sign-in refused.
+ * What a rename or a delete came to: `Done`, with the Upload as it is now, or none when the
+ * list does not hold a deleted one, `Failed`, or `SignedOut`, the sign-in refused.
  */
 type Edited =
-  | { readonly _tag: "Done"; readonly upload: Upload }
+  | { readonly _tag: "Done"; readonly upload: Upload | undefined }
   | { readonly _tag: "Failed"; readonly failure: EditFailure }
   | { readonly _tag: "SignedOut" };
 
@@ -108,10 +111,20 @@ export const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit
   Effect.gen(function* () {
     const client = yield* DaemonClient;
 
+    // A delete is answered with nothing, so the Upload held is shown deleted from now.
     const sent =
       edit.of === "Rename"
-        ? client.uploads.rename({ params: { id }, payload: { name: edit.name } })
-        : client.uploads.delete({ params: { id } });
+        ? client.uploads
+            .rename({ params: { id }, payload: { name: edit.name } })
+            .pipe(Effect.map(uploadOf))
+        : client.uploads.delete({ params: { id } }).pipe(
+            Effect.andThen(Clock.currentTimeMillis),
+            Effect.map((now) => {
+              const held = registry.get(uploadsState).uploads.find((one) => one.id === id);
+
+              return held === undefined ? undefined : deletedBy(held, now);
+            })
+          );
 
     const answer = yield* sent.pipe(
       Effect.map((upload): Edited => ({ _tag: "Done", upload })),
@@ -121,8 +134,7 @@ export const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit
             return Effect.succeed<Edited>({ _tag: "SignedOut" });
           }
 
-          case "UnknownUpload":
-          case "JournalFailed": {
+          case "UnknownUpload": {
             return failed({ _tag: error._tag });
           }
 
@@ -136,12 +148,10 @@ export const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit
             });
           }
 
-          // A rename or a delete done, whose Upload's Timelines could not be read, is as
-          // unknown as an answer that could not be.
           case "CrossOrigin":
           case "InvalidRequest":
           case "SchemaError":
-          case "TimelinesFailed": {
+          case "StorageUnavailable": {
             return failed({ _tag: "Unexpected" });
           }
 
@@ -152,7 +162,7 @@ export const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit
       })
     );
 
-    if (answer._tag === "Done") {
+    if (answer._tag === "Done" && answer.upload !== undefined) {
       uploadsHappened(registry, { _tag: "Answered", upload: answer.upload });
     }
 
@@ -225,28 +235,22 @@ export const confirmDelete = runtime
   .pipe(Atom.keepAlive);
 
 /**
- * What a read of a page asks, from where it begins and whether it takes the deleted too.
+ * What a read of a page asks, from where it begins.
  * @param after - Where the page begins, or none for the first.
- * @param deleted - Whether the deleted Uploads are asked for.
  * @returns The query.
  */
-const pageQuery = (after: UploadId | undefined, deleted: boolean): UploadsQuery => {
-  if (deleted) {
-    return after === undefined ? { deleted: "true" } : { after, deleted: "true" };
-  }
-
-  return after === undefined ? {} : { after };
-};
+const pageQuery = (after: string | undefined): UploadsQuery =>
+  after === undefined ? {} : { after };
 
 /**
- * Reads a page of the Uploads, from just after an Upload or from the newest, with the
- * deleted ones too while they show, and folds it in only when the page stayed signed in and
- * kept showing or hiding the deleted as it was asked, the whole time the read took.
+ * Reads a page of the Uploads, from where `after` says or from the newest, and folds it in
+ * only when the page stayed signed in and kept showing or hiding the deleted as it was
+ * asked, the whole time the read took.
  * @param registry - The registry.
- * @param after - Where the page begins, or none for the first.
+ * @param after - Where the page begins, as a page gave it, or none for the first.
  * @returns Once read.
  */
-const readPage = (registry: AtomRegistry.AtomRegistry, after: UploadId | undefined) =>
+const readPage = (registry: AtomRegistry.AtomRegistry, after: string | undefined) =>
   Effect.gen(function* () {
     const client = yield* DaemonClient;
     const deleted = registry.get(deletedShown);
@@ -258,24 +262,24 @@ const readPage = (registry: AtomRegistry.AtomRegistry, after: UploadId | undefin
           stayed &&= now;
         })
       ),
-      () => client.uploads.list({ query: pageQuery(after, deleted) }),
+      () => client.uploads.list({ query: pageQuery(after) }),
       (unsubscribe) => Effect.sync(unsubscribe)
     );
 
     if (stayed && registry.get(deletedShown) === deleted) {
-      uploadsHappened(registry, { _tag: "Paged", after, page });
+      // Nothing follows the Uploads any more, so the list is read as far as it was.
+      uploadsHappened(registry, {
+        _tag: "Paged",
+        after,
+        page: { next: page.next, through: 0, uploads: page.uploads.map(uploadOf) },
+      });
     }
   });
 
 /**
- * While the browser is signed in and a Pane shows the Uploads, reads the first page, unless one
- * was, then follows the Uploads' Changes after the last folded in, so another device's
- * Upload shows. Whenever the stream ends, or gives nothing for longer than three
- * heartbeats, it is followed again from there, and what is held stays valid, `next` too,
- * since the Daemon sends exactly the Changes after it. A refusal signs the page out, and
- * signed out, the Uploads are forgotten. It depends on whether the deleted show, so
- * switching that starts it again: the list was started over, so the first page is read
- * with or without the deleted, and the stream followed from its `through`. Mounted once.
+ * While the browser is signed in and a Pane shows the Uploads, reads the first page, unless
+ * one was. A refusal signs the page out, and signed out, the Uploads are forgotten. It
+ * depends on whether the deleted show, so switching that starts it again. Mounted once.
  */
 export const uploadsSync = runtime
   .atom((get) =>
@@ -298,51 +302,18 @@ export const uploadsSync = runtime
       // when that changes.
       get(deletedShown);
 
-      const client = yield* DaemonClient;
-      const { idle, reconnect } = yield* Waits;
+      const { idle } = yield* Waits;
       const schedule = yield* retrying;
 
-      const follow = Effect.gen(function* () {
-        // Bounded as the stream is, so a page read that stalls is given up and tried again.
-        if (registry.get(uploadsState).through === undefined) {
-          yield* readPage(registry, undefined).pipe(Effect.timeout(idle));
-        }
+      // Bounded, so a page read that stalls is given up and tried again.
+      const first = Effect.suspend(() =>
+        registry.get(uploadsState).through === undefined
+          ? readPage(registry, undefined).pipe(Effect.timeout(idle))
+          : Effect.void
+      );
 
-        const { through } = registry.get(uploadsState);
-
-        // The page was not folded, as signing out meanwhile leaves it, so there is nothing
-        // to follow from yet.
-        if (through === undefined) {
-          return;
-        }
-
-        const events = yield* client.uploads
-          .changes({ headers: {}, query: { after: through } })
-          .pipe(Effect.timeout(idle));
-
-        yield* events.pipe(
-          Stream.timeout(idle),
-          Stream.runForEach((event) =>
-            Effect.sync(() => {
-              if (event.event === "changed") {
-                uploadsHappened(registry, {
-                  _tag: "Changed",
-                  sequence: event.id,
-                  upload: event.data,
-                });
-              }
-
-              if (event.event === "missing") {
-                uploadsHappened(registry, { _tag: "Missing", ids: event.data.uploads });
-              }
-            })
-          )
-        );
-      });
-
-      yield* follow.pipe(
+      yield* first.pipe(
         Effect.retry({ schedule, while: (error) => error._tag !== "Unauthorized" }),
-        Effect.repeat(Schedule.spaced(reconnect)),
         Effect.catchTag("Unauthorized", () =>
           Effect.sync(() => {
             signedOut(registry);

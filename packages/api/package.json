@@ -15,6 +15,7 @@
     "@iirc/client": "workspace:*",
     "@iirc/protocol": "workspace:*",
     "@iirc/timelines": "workspace:*",
+    "@iirc/uploads": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

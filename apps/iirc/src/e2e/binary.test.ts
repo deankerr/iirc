@@ -3,9 +3,10 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { Schema } from "effect";
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { raw, run, startDaemon, watchedPage } from "./daemon.ts";
 
@@ -379,6 +380,111 @@ describe("the compiled iirc", () => {
           ended: true,
           exited: 0,
           unlogged: [],
+        });
+      } finally {
+        child.kill("SIGTERM");
+        await child.exited;
+      }
+    }
+  );
+
+  it(
+    "keeps an uploaded file on disk, and its link opens on the upload server and nothing else does",
+    { timeout: 60_000 },
+    async () => {
+      const dataDir = path.join(directory, "uploading-data");
+      const created = await run([iirc], "key", "create", "uploader", "--data-dir", dataDir);
+      const key = created.stdout.trim();
+      const authorization = { authorization: `Bearer ${key}` };
+
+      // A port the kernel picks, free once the probe lets it go.
+      const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } });
+      const listener = `http://127.0.0.1:${probe.port}`;
+
+      probe.stop(true);
+
+      const { base, child } = await startDaemon([iirc], dataDir);
+
+      try {
+        const set = async (option: string, value: string | number) => {
+          const response = await fetch(`${base}/api/options/${option}`, {
+            body: JSON.stringify({ value }),
+            headers: { ...authorization, "content-type": "application/json" },
+            method: "PUT",
+          });
+
+          return response.status;
+        };
+
+        const options = await Promise.all([
+          set("uploads.listen", new URL(listener).host),
+          set("uploads.publicUrl", listener),
+          set("uploads.maxSize", 200_000_000),
+        ]);
+
+        const bytes = new TextEncoder().encode("hello from iirc, kept on disk");
+
+        const uploaded = await fetch(
+          `${base}/api/uploads?name=${encodeURIComponent("my notes.txt")}`,
+          { body: bytes, headers: authorization, method: "POST" }
+        );
+
+        const upload = Schema.decodeUnknownSync(
+          Schema.Struct({ id: Schema.String, link: Schema.String })
+        )(await uploaded.json());
+
+        // The link listener binds once the options reach it, so it is asked until it answers.
+        const opened = await vi.waitFor(
+          async () => {
+            const response = await fetch(upload.link);
+
+            if (response.status !== 200) {
+              throw new Error(`the link answered ${response.status}`);
+            }
+
+            return response;
+          },
+          { interval: 50, timeout: 20_000 }
+        );
+
+        const ranged = await fetch(upload.link, { headers: { range: "bytes=6-9" } });
+
+        // Past the 128 MiB Bun refuses a body by default, though under `uploads.maxSize`.
+        const large = await fetch(`${base}/api/uploads`, {
+          body: new Uint8Array(130 * 1024 * 1024),
+          headers: authorization,
+          method: "POST",
+        });
+
+        const largeSize = large.ok
+          ? Schema.decodeUnknownSync(Schema.Struct({ size: Schema.Finite }))(await large.json())
+              .size
+          : undefined;
+
+        const elsewhere = await fetch(`${listener}/api/health`);
+
+        expect({
+          body: new Uint8Array(await opened.arrayBuffer()),
+          csp: opened.headers.get("content-security-policy"),
+          elsewhere: elsewhere.status,
+          large: { size: largeSize, status: large.status },
+          link: upload.link,
+          nosniff: opened.headers.get("x-content-type-options"),
+          onDisk: new Uint8Array(readFileSync(path.join(dataDir, "uploads", upload.id))),
+          options,
+          range: { body: await ranged.text(), status: ranged.status },
+          uploaded: uploaded.status,
+        }).toStrictEqual({
+          body: bytes,
+          csp: "sandbox allow-downloads; default-src 'none'",
+          elsewhere: 404,
+          large: { size: 130 * 1024 * 1024, status: 200 },
+          link: `${listener}/${upload.id}/my-notes.txt`,
+          nosniff: "nosniff",
+          onDisk: bytes,
+          options: [200, 200, 200],
+          range: { body: "from", status: 206 },
+          uploaded: 200,
         });
       } finally {
         child.kill("SIGTERM");

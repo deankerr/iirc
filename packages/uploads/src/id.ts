@@ -1,4 +1,15 @@
 /**
+ * An Upload's id, drawn from a secure source of random bytes, never Effect's `Random`, whose
+ * default is `Math.random`: the id is all that keeps a link from being guessed.
+ *
+ * @packageDocumentation
+ */
+import { Effect } from "effect";
+import { SecureRandom } from "effect/crypto";
+
+import { UploadId } from "./contract.ts";
+
+/**
  * How many random bytes make an Upload's id: 80 bits. The id is all that makes a link
  * unguessable, since the Link listener asks for nothing else.
  */
@@ -38,9 +49,9 @@ export const encodeUploadId = (bytes: Uint8Array): string => {
   return text;
 };
 
-/**
- * Whether text has the shape of an Upload's id.
- * @param text - Any text, such as a path segment.
- * @returns True when it is sixteen characters of the alphabet.
- */
-export const isUploadId = (text: string): boolean => /^[0-9a-hjkmnp-tv-z]{16}$/u.test(text);
+/** A new id, from `idBytes` bytes of the secure source. */
+export const makeUploadId: Effect.Effect<UploadId, never, SecureRandom.SecureRandom> =
+  SecureRandom.SecureRandom.pipe(
+    Effect.flatMap((random) => random.randomBytes(idBytes)),
+    Effect.map((bytes) => UploadId.make(encodeUploadId(bytes)))
+  );

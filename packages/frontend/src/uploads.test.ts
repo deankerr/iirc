@@ -1,4 +1,4 @@
-import { TimelineItem, Upload } from "@iirc/api";
+import { TimelineItem } from "@iirc/api";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -16,6 +16,7 @@ import {
   shownName,
   sizeText,
   thumbnailed,
+  Upload,
 } from "./uploads.ts";
 import type { UploadEdits, UploadEditsEvent, Uploads, UploadsEvent } from "./uploads.ts";
 
@@ -29,7 +30,6 @@ import type { UploadEdits, UploadEditsEvent, Uploads, UploadsEvent } from "./upl
 const upload = (letter: string, name?: string, at = 1_700_000_000_000) => {
   const given = {
     at,
-    hash: "0".repeat(64),
     id: letter.repeat(16),
     link: null,
     safeName: `${letter}.png`,

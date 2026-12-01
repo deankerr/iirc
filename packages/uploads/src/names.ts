@@ -1,5 +1,13 @@
+/**
+ * An Upload's one name: whatever the Owner called the file, parsed into letters, digits,
+ * `.`, `_` and `-`, ending in an extension of the type its bytes were read as.
+ *
+ * @packageDocumentation
+ */
+import { SafeName } from "./contract.ts";
+import type { UploadKind } from "./contract.ts";
 import { knownKinds } from "./kind.ts";
-import type { Family, Kind } from "./kind.ts";
+import type { Kind } from "./kind.ts";
 
 /** The most code points a safe name may have, extension included. */
 export const maxNameLength = 64;
@@ -11,7 +19,7 @@ const recognisedExtensions: ReadonlySet<string> = new Set(
   knownKinds.flatMap((kind) => kind.extensions)
 );
 
-const neutralStems: Readonly<Record<Family, string>> = {
+const neutralStems: Readonly<Record<UploadKind, string>> = {
   audio: "audio",
   file: "file",
   image: "image",
@@ -52,7 +60,7 @@ const extensionFor = (given: string | undefined, kind: Kind): string => {
  * @param kind - What the bytes are, which decides the extension.
  * @returns A name of at most `maxNameLength` code points whose extension matches the bytes.
  */
-export const safeName = (given: string | undefined, kind: Kind): string => {
+export const safeName = (given: string | undefined, kind: Kind): SafeName => {
   const cleaned = clean(given ?? "").replaceAll(/[-.]+$/gu, "");
   const last = cleaned.lastIndexOf(".");
   // Only letters and digits after the last dot make an extension, so in `../../etc/passwd`
@@ -65,5 +73,5 @@ export const safeName = (given: string | undefined, kind: Kind): string => {
   const room = maxNameLength - 1 - length(extension);
   const cut = trimDashesAndDots(codePoints(stem).slice(0, room).join(""));
 
-  return `${cut === "" ? neutralStems[kind.family] : cut}.${extension}`;
+  return SafeName.make(`${cut === "" ? neutralStems[kind.kind] : cut}.${extension}`);
 };

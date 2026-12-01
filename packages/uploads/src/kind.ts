@@ -1,28 +1,32 @@
+/**
+ * What a file's first bytes are, read from their structure and never from a name: a short
+ * table of magic numbers covering what a browser shows in place, with everything else a
+ * download.
+ *
+ * @packageDocumentation
+ */
+import type { UploadKind } from "./contract.ts";
+import type { Detected } from "./step.ts";
+
 /** How many leading bytes the detector reads. */
 export const headLength = 4096;
 
-/** The broad sort of a file, which is what a file with no name is called. */
-export type Family = "image" | "video" | "audio" | "text" | "file";
-
-/** What bytes are, and how to serve them. */
-export interface Kind {
-  /** The exact Content-Type to serve. */
-  readonly type: string;
+/** What bytes are, and how to name and serve them. */
+export interface Kind extends Detected {
   /** The canonical extension, lower case, without a dot. */
   readonly extension: string;
   /** Every extension that already names this kind, the canonical one first. */
   readonly extensions: readonly string[];
-  readonly family: Family;
   /** Whether it is shown in place, rather than downloaded as an attachment. */
   readonly inline: boolean;
 }
 
 const kind = (
   type: string,
-  family: Family,
+  of: UploadKind,
   inline: boolean,
   extensions: readonly [string, ...string[]]
-): Kind => ({ extension: extensions[0], extensions, family, inline, type });
+): Kind => ({ extension: extensions[0], extensions, inline, kind: of, type });
 
 const png = kind("image/png", "image", true, ["png", "apng"]);
 const jpeg = kind("image/jpeg", "image", true, ["jpg", "jpeg", "jpe"]);

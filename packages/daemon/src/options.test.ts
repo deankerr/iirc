@@ -1,9 +1,8 @@
 import { Input, Instant } from "@iirc/client";
-import { Journal, NetworkId } from "@iirc/runtime/journal";
-import type { Change, JournalRecord } from "@iirc/runtime/journal";
+import { Change, Journal, NetworkId } from "@iirc/runtime/journal";
+import type { JournalRecord } from "@iirc/runtime/journal";
 import { makeMemoryJournal } from "@iirc/runtime/testing";
-import type { Schema } from "effect";
-import { Effect, Layer, Logger } from "effect";
+import { Effect, Layer, Logger, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -52,6 +51,29 @@ describe("folding the options under away, storage, and uploads", () => {
         "uploads.maxSize": 100_000_000,
       },
       sequence: 7,
+    });
+  });
+
+  it("passes over the Upload Changes an older Journal holds, though they still decode", () => {
+    const id = "a".repeat(16);
+
+    const older = [
+      {
+        _tag: "Uploaded",
+        at: 1,
+        hash: "0".repeat(64),
+        id,
+        safeName: "a.png",
+        size: 10,
+        type: "image/png",
+      },
+      { _tag: "Renamed", at: 2, id, name: "b", safeName: "b.png" },
+      { _tag: "Deleted", at: 3, id, why: "owner" },
+    ].map((change) => Schema.decodeUnknownSync(Change)(change));
+
+    expect(fold([set("uploads.maxSize", 2048), ...older])).toStrictEqual({
+      options: { "uploads.maxSize": 2048 },
+      sequence: 1,
     });
   });
 

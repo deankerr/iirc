@@ -20,7 +20,7 @@
  * @packageDocumentation
  */
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { TimelineItem, Upload } from "@iirc/api";
+import type { TimelineItem } from "@iirc/api";
 import {
   deletedText,
   editFailureText,
@@ -30,6 +30,7 @@ import {
   sizeText,
   thumbnailed,
 } from "@iirc/frontend/uploads";
+import type { Upload } from "@iirc/frontend/uploads";
 import type { KeyboardEvent } from "react";
 import { useContext, useRef, useState } from "react";
 

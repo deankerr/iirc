@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
+    "@effect/sql-sqlite-bun": "catalog:",
     "@iirc/api": "workspace:*",
     "@iirc/byte-store": "workspace:*",
     "@iirc/byte-store-s3": "workspace:*",
@@ -24,13 +25,13 @@
     "@iirc/timeline-store-sqlite": "workspace:*",
     "@iirc/timelines": "workspace:*",
     "@iirc/transport-bun": "workspace:*",
+    "@iirc/uploads": "workspace:*",
     "@iirc/vault-file": "workspace:*",
     "effect": "catalog:",
     "entities": "8.1.0"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "playwright": "1.65.0",
     "vitest": "catalog:"
   }
 }
