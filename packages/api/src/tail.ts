@@ -25,18 +25,41 @@ export const TailNumber = Schema.Int.check(
 );
 
 /**
+ * One annotation's value as a line keeps it: a string, a finite number, a boolean, or null
+ * as it was logged, and anything else as its text.
+ */
+export const TailField = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null]);
+
+/** The decoded form of {@link TailField}. */
+export type TailField = typeof TailField.Type;
+
+/**
+ * The span a line was logged inside: its name, such as `http.server GET`, and how long it
+ * had run when the line was logged, in milliseconds.
+ */
+export const TailSpan = Schema.Struct({
+  duration: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  name: Schema.String,
+});
+
+/** The decoded form of {@link TailSpan}. */
+export type TailSpan = typeof TailSpan.Type;
+
+/**
  * One line the Daemon logged: its number, the instant it was logged, its level, its words,
- * its annotations, each as text, such as `network`, and, when it was logged with one, its
- * cause as text. Every part is text the Daemon wrote down, which may hold an Ircd's or a
- * stranger's words, so a Frontend shows it as text, never as markup.
+ * its annotations as fields, such as `network`, the span it was logged inside, if any, and,
+ * when it was logged with one, its cause as text. Every string is text the Daemon wrote
+ * down, which may hold an Ircd's or a stranger's words, so a Frontend shows it as text,
+ * never as markup.
  */
 export const TailLine = Schema.Struct({
-  annotations: Schema.Record(Schema.String, Schema.String),
+  annotations: Schema.Record(Schema.String, TailField),
   at: Instant,
   cause: Schema.optionalKey(Schema.String),
   level: TailLevel,
   message: Schema.String,
   n: TailNumber,
+  span: Schema.optionalKey(TailSpan),
 });
 
 /** The decoded form of {@link TailLine}. */

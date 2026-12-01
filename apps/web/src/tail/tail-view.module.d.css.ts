@@ -12,6 +12,7 @@ declare const styles: {
   readonly lines: string;
   readonly message: string;
   readonly scroller: string;
+  readonly span: string;
   readonly text: string;
   readonly time: string;
   readonly version: string;

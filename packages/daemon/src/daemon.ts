@@ -30,7 +30,7 @@ import {
 } from "effect";
 import type { Path } from "effect";
 import { Digest, SecureRandom } from "effect/crypto";
-import { HttpRouter } from "effect/http";
+import { FetchHttpClient, HttpRouter } from "effect/http";
 import type { HttpPlatform } from "effect/http";
 
 import { layerAwayWhenClosed } from "./away-when-closed.ts";
@@ -44,6 +44,7 @@ import { layerProjector } from "./projector.ts";
 import { SignIns } from "./sign-ins.ts";
 import { layerStoreBytes } from "./store-bytes.ts";
 import { layerTailLogging } from "./tail.ts";
+import { layerTraceExport, layerTracer } from "./telemetry.ts";
 import { layerUiConfiguration } from "./ui.ts";
 import type { UiConfiguration } from "./ui.ts";
 import { ByteStoreMaker, layerUploads } from "./uploads/uploads.ts";
@@ -246,8 +247,13 @@ const layerCore = (options: DaemonOptions) => {
     Layer.provide(BunDns.layer)
   );
 
+  // Traces go to the collector `telemetry.otlp.endpoint` names, sent by fetch.
+  const traces = layerTraceExport(options.version ?? version).pipe(
+    Layer.provide(FetchHttpClient.layer)
+  );
+
   return Layer.mergeAll(
-    owned.pipe(Layer.provideMerge(runtime)),
+    Layer.merge(owned, traces).pipe(Layer.provideMerge(runtime)),
     reader,
     access,
     heartbeat,
@@ -285,7 +291,8 @@ export type Beside<E> = Layer.Layer<
 /**
  * The Daemon: the core, provided outside `HttpRouter.serve`, which forks the MemoMap and
  * would build anything shared inside it twice, and the API served on `listen`. Outermost
- * is the Tail with its Logger, so everything the Daemon builds and runs logs into it.
+ * are the Tail with its Logger, so everything the Daemon builds and runs logs into it, and
+ * the Daemon's Tracer, so every span it makes, a request's among them, can be exported.
  * @param options - The data directory and the Transport's options.
  * @param listen - Where to listen.
  * @param beside - Routes to serve beside the API, none unless given.
@@ -305,6 +312,7 @@ export const layerDaemon = <E = never>(
       )
     ),
     Layer.provide(layerCore(options)),
+    Layer.provideMerge(layerTracer),
     Layer.provideMerge(layerTailLogging(options.version ?? version))
   );
 

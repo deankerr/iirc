@@ -1,5 +1,5 @@
-import type { TailDaemon, TailLine, TailRead } from "@iirc/api";
-import { TailLevel } from "@iirc/api";
+import type { TailDaemon, TailLine, TailRead, TailSpan } from "@iirc/api";
+import { TailField, TailLevel } from "@iirc/api";
 /**
  * The Tail: the most recent of what the Daemon logged, in its memory. It is made of the
  * Daemon's own loggers' lines and nothing else, so nothing is journaled for it, and a
@@ -16,11 +16,13 @@ import {
   Formatter,
   Layer,
   Logger,
+  Option,
   Predicate,
   PubSub,
   References,
   Schema,
   Stream,
+  Tracer,
 } from "effect";
 
 /** How many lines the Tail holds. One more drops the oldest. */
@@ -37,9 +39,41 @@ const textOf = (value: unknown): string =>
 
 const decodeLevel = Schema.decodeUnknownOption(TailLevel);
 
+const decodeField = Schema.decodeUnknownOption(TailField);
+
+/**
+ * An annotation's value as a field: as it was logged when a line can carry it as it is, and
+ * as its text otherwise, as an object, a bigint, or a redacted value is.
+ * @param value - The annotation's value, which may be anything.
+ * @returns The field.
+ */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- an annotation takes any value, and this is where it becomes a field
+const fieldOf = (value: unknown): TailField =>
+  Option.getOrElse(decodeField(value), () => textOf(value));
+
+/**
+ * The span a fiber is inside, and how long it has run, as the line is logged.
+ * @param fiber - The fiber that logged.
+ * @returns The span, or none outside one, or inside one from another system.
+ */
+const spanOf = (fiber: Logger.Options<unknown>["fiber"]): TailSpan | undefined => {
+  const span = Context.getOrUndefined(fiber.context, Tracer.ParentSpan);
+
+  if (span?._tag !== "Span") {
+    return undefined;
+  }
+
+  const now = fiber.getRef(Clock.Clock).currentTimeNanosUnsafe();
+
+  return {
+    duration: Math.max(0, Number(now - span.status.startTime) / 1_000_000),
+    name: span.name,
+  };
+};
+
 /**
  * The Tail's Logger: it keeps every line from `Debug` up, with its words, its fiber's
- * annotations, and its cause as text.
+ * annotations as fields, the span it is inside, and its cause as text.
  * @param keep - Where a line goes.
  * @returns The Logger.
  */
@@ -52,17 +86,20 @@ const loggerKeeping = (keep: (line: Omit<TailLine, "n">) => void) =>
     }
 
     const annotations = fiber.getRef(References.CurrentLogAnnotations);
+    const span = spanOf(fiber);
 
-    const line = {
+    const line: Omit<TailLine, "n"> = {
       annotations: Object.fromEntries(
-        Object.entries(annotations).map(([name, value]) => [name, textOf(value)])
+        Object.entries(annotations).map(([name, value]) => [name, fieldOf(value)])
       ),
       at: Instant.make(date.getTime()),
       level: level.value,
       message: (Array.isArray(message) ? message : [message]).map(textOf).join(" "),
     };
 
-    keep(cause.reasons.length > 0 ? { ...line, cause: Cause.pretty(cause) } : line);
+    const spanned = span === undefined ? line : { ...line, span };
+
+    keep(cause.reasons.length > 0 ? { ...spanned, cause: Cause.pretty(cause) } : spanned);
   });
 
 /** The Tail, which a Frontend reads and follows. */
