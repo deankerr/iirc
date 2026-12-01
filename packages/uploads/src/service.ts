@@ -25,6 +25,7 @@ import type { SqlError } from "effect/sql/SqlError";
 
 import {
   pageLimit,
+  SafeName,
   StorageUnavailable,
   UnknownUpload,
   UploadId,
@@ -32,27 +33,20 @@ import {
   UploadsOff,
   UploadTooLarge,
 } from "./contract.ts";
-import type { Upload, UploadPage, UploadsQuery } from "./contract.ts";
+import type { StorageHealth, Upload, UploadPage, UploadsQuery, UploadSort } from "./contract.ts";
 import { makeUploadId } from "./id.ts";
 import { detectKind, headLength, kindOfType } from "./kind.ts";
 import { safeName } from "./names.ts";
 import { needsBytes, runSteps, stepsFor } from "./pipeline.ts";
-import { makeRows } from "./rows.ts";
-import type { After, Row } from "./rows.ts";
+import { makeRows, sortKeys } from "./rows.ts";
+import type { After, Row, SortKey } from "./rows.ts";
 import { answerOf } from "./serving.ts";
 import type { Body } from "./serving.ts";
 import { UploadSettings } from "./settings.ts";
-import type { SettingsOn } from "./settings.ts";
+import type { Settings, SettingsOn } from "./settings.ts";
 import { StoreUnavailable, UploadStore } from "./store.ts";
 import type { ByteRange } from "./store.ts";
 import { Uploads } from "./uploads.ts";
-
-/**
- * Stands in for a call another ticket builds, so it is never silently ignored.
- * @param what - What is not built.
- * @returns A defect naming the ticket.
- */
-const notYet = (what: string) => Effect.die(new Error(`${what} is not built yet (#421)`));
 
 /**
  * An Upload as a Frontend reads it, its link and expiry worked out from the settings in force.
@@ -90,25 +84,67 @@ const thumbnailKey = (id: UploadId) => `${id}.thumb`;
 /** What a thumbnail is: a WebP, named for the file it shows. */
 const thumbnailKind = kindOfType("image/webp");
 
-// A cursor is the instant and id of the last row of the page before, as `<instant>.<id>`.
-const cursorOf = (row: Row) => `${row.uploadedAt}.${row.id}`;
+/**
+ * A cursor: the id of the last row of the page before and its value of the sort's key, as
+ * `<id>.<key>`. An id holds no dot, so a name with dots in it is all key.
+ * @param sort - The page's sort.
+ * @param row - The last row of the page.
+ * @returns The cursor.
+ */
+const cursorOf = (sort: UploadSort, row: Row) => `${row.id}.${sortKeys[sort](row)}`;
 
 const decodeId = Schema.decodeUnknownOption(UploadId);
+const decodeName = Schema.decodeUnknownOption(SafeName);
 
 /**
- * Where a cursor says the next page begins. A cursor no page gave begins nowhere, so its
- * page is empty.
+ * The key a cursor carries, read as the sort orders by it.
+ * @param sort - The sort.
+ * @param key - The key as the cursor holds it.
+ * @returns The key, or none for one the sort never gives.
+ */
+const keyOf = (sort: UploadSort, key: string): Option.Option<SortKey> => {
+  if (sort === "name") {
+    return decodeName(key);
+  }
+
+  const value = Number(key);
+
+  return /^\d+$/u.test(key) && Number.isSafeInteger(value) ? Option.some(value) : Option.none();
+};
+
+/**
+ * Where a cursor says the next page begins. A cursor no page of this sort gave begins
+ * nowhere, so its page is empty.
+ * @param sort - The page's sort.
  * @param cursor - The cursor.
  * @returns Just after which row, or none for a cursor that does not parse.
  */
-const afterOf = (cursor: string): Option.Option<After> => {
-  const [instant = "", id = ""] = cursor.split(".");
-  const uploadedAt = Number(instant);
+const afterOf = (sort: UploadSort, cursor: string): Option.Option<After> => {
+  const dot = cursor.indexOf(".");
 
-  return /^\d+$/u.test(instant) && Number.isSafeInteger(uploadedAt)
-    ? Option.map(decodeId(id), (parsed) => ({ id: parsed, uploadedAt: Instant.make(uploadedAt) }))
-    : Option.none();
+  return dot === -1
+    ? Option.none()
+    : Option.zipWith(
+        decodeId(cursor.slice(0, dot)),
+        keyOf(sort, cursor.slice(dot + 1)),
+        (id, key) => ({ id, key })
+      );
 };
+
+/** What the probe of the storage read puts, reads back and deletes. */
+const probeBytes = new TextEncoder().encode("iirc storage probe\n");
+
+/**
+ * How long the probe may take before the store is reported unreachable. A store that does
+ * not answer would otherwise hold the read open for as long as the Frontend waits.
+ */
+const probeTimeout = Duration.seconds(10);
+
+/** How long expiry waits to try again after it could not delete an Upload. */
+const expiryRetry = Duration.minutes(1);
+
+/** How many Uploads expiry deletes before it looks for more. */
+const expiryBatch = 100;
 
 /**
  * Why an upload was not kept, in words for its log line.
@@ -416,31 +452,154 @@ export const layerUploads: Layer.Layer<
         });
       });
 
+    /**
+     * Removes an Upload's file and thumbnail, then its row, so a row is never left without
+     * a chance to delete its bytes again.
+     * @param row - Its row.
+     * @returns Nothing, once it is gone.
+     */
+    const remove = (row: Row) =>
+      Effect.gen(function* () {
+        yield* store.delete(row.id);
+        yield* store.delete(thumbnailKey(row.id));
+        yield* rows.remove(row.id).pipe(Effect.orDie);
+      }).pipe(Effect.catchTag("StoreUnavailable", storageUnavailable));
+
+    /**
+     * The row of an Upload while Uploads are on, which is when an Upload is known.
+     * @param id - The Upload's id.
+     * @returns Its row, and the settings in force.
+     */
+    const known = (id: UploadId) =>
+      Effect.gen(function* () {
+        const now = yield* settings.current;
+        const found = yield* rows.find(id);
+
+        if (now._tag === "Off" || Option.isNone(found)) {
+          return yield* new UnknownUpload();
+        }
+
+        return { now, row: found.value };
+      });
+
+    /**
+     * Puts the probe, reads it back and deletes it.
+     * @returns Whether every step worked, or the reason the first that did not failed.
+     */
+    const probe = Effect.gen(function* () {
+      const key = `probe-${yield* Effect.provideService(makeUploadId, SecureRandom.SecureRandom, random)}`;
+
+      const tried = Effect.gen(function* () {
+        yield* store
+          .put(key, Stream.make(probeBytes))
+          .pipe(Effect.mapError((error) => `Could not write: ${error.reason}`));
+
+        const read = yield* store.read(key).pipe(
+          Effect.flatMap(Stream.runCollect),
+          Effect.map(joined),
+          Effect.mapError((error) =>
+            error._tag === "StoreMissing"
+              ? "What was written could not be found."
+              : `Could not read: ${error.reason}`
+          )
+        );
+
+        if (read.length !== probeBytes.length || read.some((byte, at) => byte !== probeBytes[at])) {
+          return yield* Effect.fail("What was read back differs from what was written.");
+        }
+
+        return yield* store
+          .delete(key)
+          .pipe(Effect.mapError((error) => `Could not delete: ${error.reason}`));
+      }).pipe(
+        // A probe that failed part way is deleted if it can be, so it is not left behind,
+        // within the same time, since a store that does not answer may not answer that either.
+        Effect.tapError(() => Effect.ignore(store.delete(key))),
+        Effect.timeoutOrElse({
+          duration: probeTimeout,
+          orElse: () => Effect.fail(`No answer within ${Duration.format(probeTimeout)}.`),
+        })
+      );
+
+      return yield* tried.pipe(
+        Effect.as({ _tag: "Reachable" as const }),
+        Effect.catch((error) => Effect.succeed({ _tag: "Unreachable" as const, reason: error }))
+      );
+    });
+
+    /**
+     * Deletes every Upload past its expiry, then waits for the next to be, for as long as
+     * these settings are in force. An Upload made while it waits expires no sooner than
+     * `after` from now, so with no Uploads it waits that long. When one cannot be deleted
+     * it tries again a little later.
+     * @param after - How long an Upload lives.
+     * @returns Never, until interrupted.
+     */
+    const expiring = (after: Duration.Duration) => {
+      const sweep: Effect.Effect<Duration.Duration> = Effect.gen(function* () {
+        const at = yield* Clock.currentTimeMillis;
+
+        const due = yield* rows.uploadedBy(
+          Instant.make(at - Duration.toMillis(after)),
+          expiryBatch
+        );
+
+        for (const row of due) {
+          yield* remove(row);
+          yield* Effect.logInfo("Upload expired").pipe(
+            Effect.annotateLogs({ id: row.id, name: row.name })
+          );
+        }
+
+        if (due.length === expiryBatch) {
+          return Duration.zero;
+        }
+
+        const oldest = yield* rows.oldest;
+
+        return Option.match(oldest, {
+          onNone: () => after,
+          onSome: (uploadedAt) =>
+            Duration.millis(Math.max(0, uploadedAt + Duration.toMillis(after) - at)),
+        });
+      }).pipe(
+        Effect.withSpan("uploads.expire"),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not expire uploads", cause).pipe(Effect.as(expiryRetry))
+        )
+      );
+
+      return Effect.forever(sweep.pipe(Effect.flatMap((wait) => Effect.sleep(wait))));
+    };
+
+    const expiryOf = (now: Settings) =>
+      now._tag === "On" && Option.isSome(now.expireAfter)
+        ? Stream.fromEffect(expiring(now.expireAfter.value))
+        : Stream.empty;
+
+    // Expiry follows the settings: each change stops the wait before it and starts again.
+    yield* Stream.concat(Stream.fromEffect(settings.current), settings.changes).pipe(
+      Stream.switchMap(expiryOf),
+      Stream.runDrain,
+      Effect.forkScoped
+    );
+
     return Uploads.of({
-      delete: () => notYet("Deleting an upload"),
+      delete: (id) =>
+        known(id).pipe(
+          Effect.flatMap(({ row }) => remove(row)),
+          Effect.tap(() => Effect.logInfo("Upload deleted").pipe(Effect.annotateLogs({ id }))),
+          Effect.withSpan("uploads.delete", { attributes: { "uploads.id": id } })
+        ),
 
       get: (id) =>
-        Effect.gen(function* () {
-          const now = yield* settings.current;
-          const found = yield* rows.find(id);
-
-          if (now._tag === "Off" || Option.isNone(found)) {
-            return yield* new UnknownUpload();
-          }
-
-          return uploadOf(now, found.value);
-        }).pipe(Effect.withSpan("uploads.get", { attributes: { "uploads.id": id } })),
+        known(id).pipe(
+          Effect.map(({ now, row }) => uploadOf(now, row)),
+          Effect.withSpan("uploads.get", { attributes: { "uploads.id": id } })
+        ),
 
       list: (query: UploadsQuery) =>
         Effect.gen(function* () {
-          if (
-            query.search !== undefined ||
-            query.kind !== undefined ||
-            (query.sort !== undefined && query.sort !== "newest")
-          ) {
-            return yield* notYet("Searching, filtering and sorting uploads");
-          }
-
           const now = yield* settings.current;
           const empty: UploadPage = { next: null, uploads: [] };
 
@@ -449,24 +608,55 @@ export const layerUploads: Layer.Layer<
           }
 
           const limit = Math.min(query.limit ?? pageLimit.default, pageLimit.maximum);
-          const after = query.after === undefined ? Option.none() : afterOf(query.after);
+          const sort = query.sort ?? "newest";
+          const after = query.after === undefined ? Option.none() : afterOf(sort, query.after);
 
           if (query.after !== undefined && Option.isNone(after)) {
             return empty;
           }
 
           // One row more than the page, to learn whether another page follows.
-          const found = yield* rows.newest(limit + 1, after);
+          const found = yield* rows.page({
+            after: Option.getOrUndefined(after),
+            kind: query.kind,
+            limit: limit + 1,
+            search: query.search,
+            sort,
+          });
+
           const page = found.slice(0, limit);
           const last = page.at(-1);
 
           return {
-            next: found.length > limit && last !== undefined ? cursorOf(last) : null,
+            next: found.length > limit && last !== undefined ? cursorOf(sort, last) : null,
             uploads: page.map((row) => uploadOf(now, row)),
           };
-        }).pipe(Effect.withSpan("uploads.list", { attributes: { "uploads.limit": query.limit } })),
+        }).pipe(
+          Effect.withSpan("uploads.list", {
+            attributes: {
+              "uploads.kind": query.kind,
+              "uploads.limit": query.limit,
+              "uploads.search": query.search,
+              "uploads.sort": query.sort,
+            },
+          })
+        ),
 
-      rename: () => notYet("Renaming an upload"),
+      rename: (id, name) =>
+        known(id).pipe(
+          Effect.flatMap(({ now, row }) =>
+            rows.rename(id, safeName(name, kindOfType(row.type))).pipe(
+              Effect.orDie,
+              Effect.flatMap(
+                Option.match({
+                  onNone: () => Effect.fail(new UnknownUpload()),
+                  onSome: (renamed) => Effect.succeed(uploadOf(now, renamed)),
+                })
+              )
+            )
+          ),
+          Effect.withSpan("uploads.rename", { attributes: { "uploads.id": id } })
+        ),
 
       serve: (id, variant, headers) =>
         Effect.gen(function* () {
@@ -535,7 +725,27 @@ export const layerUploads: Layer.Layer<
         Effect.withSpan("uploads.status")
       ),
 
-      storage: notYet("The storage check"),
+      storage: Effect.gen(function* () {
+        const now = yield* settings.current;
+
+        if (now._tag === "Off") {
+          return yield* new UploadsOff({ unsetOptions: now.unsetOptions });
+        }
+
+        const result = yield* probe;
+        const usage = yield* rows.usage;
+
+        yield* Effect.annotateCurrentSpan("uploads.probe", result._tag);
+
+        const health: StorageHealth = {
+          probe: result,
+          store: now.store._tag === "Disk" ? "disk" : "s3",
+          totalBytes: usage.bytes,
+          uploadCount: usage.count,
+        };
+
+        return health;
+      }).pipe(Effect.withSpan("uploads.storage")),
 
       upload: Effect.fn("uploads.upload")(function* <E>(
         body: Stream.Stream<Uint8Array, E>,
