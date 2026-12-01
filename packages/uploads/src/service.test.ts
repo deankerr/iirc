@@ -453,6 +453,53 @@ describe("an image", () => {
   );
 });
 
+describe("an image whose thumbnail the store cannot keep", () => {
+  const held = new Map<string, Uint8Array>();
+
+  // A store that keeps files, and is unavailable for a thumbnail.
+  const store = Layer.effect(
+    UploadStore,
+    UploadStore.pipe(
+      Effect.map((memory) =>
+        UploadStore.of({
+          ...memory,
+          put: (key, bytes) =>
+            key.endsWith(".thumb")
+              ? Effect.fail(new StoreUnavailable({ reason: "full" }))
+              : memory.put(key, bytes),
+        })
+      )
+    )
+  ).pipe(Layer.provide(layerMemoryStore(held)));
+
+  it.effect("is kept, without a thumbnail", () =>
+    Effect.gen(function* () {
+      const sent = yield* Effect.promise(async () => await translucentPng(20, 10));
+      const kept = yield* uploadBytes("dot.png", sent);
+
+      expect([kept.hasThumbnail, (yield* (yield* Uploads).list({})).uploads]).toStrictEqual([
+        false,
+        [kept],
+      ]);
+      expect([...held.keys()]).toStrictEqual([kept.id]);
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(images(true)),
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    )
+  );
+});
+
 describe("an image that is refused", () => {
   const held = new Map<string, Uint8Array>();
 
