@@ -267,6 +267,17 @@
         "vitest": "catalog:",
       },
     },
+    "packages/uploads": {
+      "name": "@iirc/uploads",
+      "version": "0.0.0",
+      "dependencies": {
+        "@iirc/client": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "vitest": "catalog:",
+      },
+    },
     "packages/vault-file": {
       "name": "@iirc/vault-file",
       "version": "0.0.0",
@@ -417,6 +428,8 @@
     "@iirc/timelines": ["@iirc/timelines@workspace:packages/timelines"],
 
     "@iirc/transport-bun": ["@iirc/transport-bun@workspace:packages/transport-bun"],
+
+    "@iirc/uploads": ["@iirc/uploads@workspace:packages/uploads"],
 
     "@iirc/vault-file": ["@iirc/vault-file@workspace:packages/vault-file"],
 
