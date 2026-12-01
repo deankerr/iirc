@@ -6,11 +6,17 @@
  *
  * @packageDocumentation
  */
-import { StorageUnavailable, Upload, UploadRefused, UploadsOff, UploadTooLarge } from "@iirc/api";
-import type { UploadFailure } from "@iirc/frontend/uploading";
-import { uploadOf } from "@iirc/frontend/uploads";
-import type { Upload as ListedUpload } from "@iirc/frontend/uploads";
+import {
+  StorageUnavailable,
+  Upload,
+  UploadRefused,
+  UploadsOff,
+  UploadTooLarge,
+  uploadNameMaxLength,
+} from "@iirc/api";
 import { Context, Data, Effect, Option, Schema } from "effect";
+
+import type { UploadFailure } from "./model.ts";
 
 /** What the Daemon sent back: its status and its body, as text. */
 export interface Sent {
@@ -74,9 +80,6 @@ export class Uploader extends Context.Reference<UploaderPort>("@iirc/web/Uploade
   defaultValue: () => browserUploader,
 }) {}
 
-/** The longest name an Upload may be given, as the contract bounds it. */
-const nameMax = 1024;
-
 /**
  * Where a file is sent: `POST /api/uploads`, with its name when it has one the contract
  * takes, and with none otherwise, so the Daemon gives it a neutral one.
@@ -84,20 +87,20 @@ const nameMax = 1024;
  * @returns The URL, relative to the page.
  */
 export const uploadUrl = (name: string): string =>
-  name === "" || name.length > nameMax
+  name === "" || name.length > uploadNameMaxLength
     ? "/api/uploads"
     : `/api/uploads?${new URLSearchParams({ name }).toString()}`;
 
 /**
  * What a file sent came to, as the Daemon answered.
  *
- * - `Kept`: it was kept as `upload`, its link `null` while no public URL is set.
+ * - `Kept`: it was kept as `upload`.
  * - `Off`: Uploads are off, so it was not kept.
  * - `Failed`: it was not kept, or might not have been.
  * - `SignedOut`: the Daemon refused the sign-in.
  */
 export type Answer =
-  | { readonly _tag: "Kept"; readonly upload: ListedUpload }
+  | { readonly _tag: "Kept"; readonly upload: Upload }
   | { readonly _tag: "Off"; readonly missing: readonly string[] }
   | { readonly _tag: "Failed"; readonly failure: UploadFailure }
   | { readonly _tag: "SignedOut" };
@@ -127,7 +130,7 @@ export const answerOf = (sent: Sent): Answer => {
   if (sent.status === 200) {
     return Option.match(decodeUpload(sent.body), {
       onNone: (): Answer => ({ _tag: "Failed", failure: { _tag: "Unexpected" } }),
-      onSome: (upload): Answer => ({ _tag: "Kept", upload: uploadOf(upload) }),
+      onSome: (upload): Answer => ({ _tag: "Kept", upload }),
     });
   }
 
@@ -150,9 +153,8 @@ export const answerOf = (sent: Sent): Answer => {
           };
         }
 
-        // The Composer has no words for a file the Daemon will not host yet.
         case "UploadRefused": {
-          return { _tag: "Failed", failure: { _tag: "Unexpected" } };
+          return { _tag: "Failed", failure: { _tag: "Refused", reason: refusal.reason } };
         }
 
         case "StorageUnavailable": {

@@ -17,9 +17,10 @@
   // TypeScript reads these for the class names each CSS Module exports; nothing imports them.
   "ignore": ["apps/web/src/**/*.module.d.css.ts"],
   // A test runs this as a process of its own, by its path, which knip does not follow, and
-  // the development page of Previews is its own HTML entry, which the build leaves out.
+  // each development page, of Previews and of uploads, is its own HTML entry, which the build
+  // leaves out.
   "workspaces": {
-    "apps/web": { "entry": ["src/previews/development.tsx"] },
+    "apps/web": { "entry": ["src/previews/development.tsx", "src/uploads/development.tsx"] },
     "packages/timeline-store-sqlite": { "entry": ["src/fold-messages.fixture.ts"] },
   },
 }

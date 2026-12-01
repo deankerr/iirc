@@ -1,0 +1,32 @@
+/* The development page: each state under its name, as wide as a composer on a desktop. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 48em;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: var(--space-3);
+  background: var(--color-background);
+  color: var(--color-muted);
+  font-size: 0.93em;
+}
+
+.fixture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.heading {
+  margin: 0;
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* Drawn on the composer's surface, as it is above its line. */
+.composer {
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}

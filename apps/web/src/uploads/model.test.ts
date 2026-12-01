@@ -1,16 +1,23 @@
-import { TimelineId } from "@iirc/api";
+import { TimelineId, Upload } from "@iirc/api";
+import type { CommandContext } from "@iirc/frontend/commands";
+import {
+  commandStarted,
+  draftOf,
+  initialComposers,
+  reduceComposers,
+  submit,
+} from "@iirc/frontend/composer";
+import type { Composers, Place } from "@iirc/frontend/composer";
 import { Schema } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { CommandContext } from "./commands.ts";
-import { commandStarted, draftOf, initialComposers, reduceComposers, submit } from "./composer.ts";
-import type { Composers, Place } from "./composer.ts";
 import {
   anchorAdded,
   anchorAfter,
   caretAfter,
   checking,
+  cutAt,
   failureOf,
   failureText,
   followed,
@@ -20,14 +27,16 @@ import {
   insertLink,
   noteIn,
   pendingIn,
+  percentOf,
   reduceUploading,
   relinkedAt,
+  removed,
   renamed,
+  retryable,
   sending,
   uploaded,
-} from "./uploading.ts";
-import type { AddedFile, Readiness, Uploading, UploadingEvent } from "./uploading.ts";
-import { Upload } from "./uploads.ts";
+} from "./model.ts";
+import type { AddedFile, Readiness, UploadFailure, Uploading, UploadingEvent } from "./model.ts";
 
 const place: Place = Schema.decodeSync(TimelineId)("00000000000002-00000000-00000000");
 const elsewhere: Place = Schema.decodeSync(TimelineId)("00000000000003-00000000-00000000");
@@ -103,26 +112,25 @@ const edited = (
 /**
  * An Upload as the Daemon answers it, its id made from a key, with a link and a name.
  * @param key - The key, of letters Crockford's base32 holds.
- * @param link - Its link, or `null` without a public URL.
+ * @param link - Its link.
  * @param name - Its name.
  * @returns The Upload.
  */
-const uploadOf = (key: string, link: string | null, name = `${key}.png`) =>
+const uploadOf = (key: string, link: string, name = `${key}.png`) =>
   Schema.decodeSync(Upload)({
-    at: 1_700_000_000_000,
+    hasThumbnail: true,
     id: key.replaceAll(/[ilou]/gu, "x").padEnd(16, "0"),
     link,
     name,
-    safeName: name,
-    said: [],
     size: 10,
     type: "image/png",
+    uploadedAt: 1_700_000_000_000,
   });
 
 const keep = (
   state: { readonly uploading: Uploading; readonly composers: Composers },
   key: string,
-  link: string | null = `https://f.test/${key}`
+  link = `https://f.test/${key}`
 ) => {
   const kept = uploaded(state.uploading, state.composers, key, uploadOf(key, link));
 
@@ -254,20 +262,6 @@ describe("putting a link into the draft", () => {
     );
   });
 
-  it("puts nothing in when no public URL gives a link, and notes that uploads are off", () => {
-    const after = keep(
-      { composers: typed(initialComposers, "hi"), uploading: addedAt(2, file("a")) },
-      "a",
-      null
-    );
-
-    expect({
-      note: noteIn(after.uploading, place),
-      pending: after.uploading.pending,
-      text: textOf(after),
-    }).toStrictEqual({ note: ["uploads.publicUrl"], pending: [], text: "hi" });
-  });
-
   it("puts nothing in for a file cancelled before it was kept", () => {
     const start = { composers: initialComposers, uploading: addedAt(0, file("a")) };
     const cancelled = { ...start, uploading: fold(start.uploading, { _tag: "Dropped", key: "a" }) };
@@ -315,7 +309,7 @@ const stageOf = (uploading: Uploading, key: string) =>
 const rename = (
   state: { readonly uploading: Uploading; readonly composers: Composers },
   key: string,
-  link: string | null
+  link: string
 ) => {
   const after = renamed(
     fold(state.uploading, { _tag: "Renaming", key }),
@@ -368,7 +362,7 @@ describe("a file kept", () => {
     const stage = stageOf(after.uploading, "a");
 
     expect({
-      link: stage?._tag === "Kept" ? stage.link : undefined,
+      link: stage?._tag === "Kept" ? stage.upload.link : undefined,
       name: stage?._tag === "Kept" ? stage.upload.name : undefined,
       renaming: stage?._tag === "Kept" ? stage.renaming : undefined,
       text: textOf(after),
@@ -419,17 +413,11 @@ describe("a file kept", () => {
     }).toStrictEqual({ name: "renamed.png", relinked: undefined, text: "look at this" });
   });
 
-  it("keeps the link with no public URL to make a new one", () => {
-    const after = rename(kept("look", 4, "a"), "a", null);
-
-    expect(textOf(after)).toBe("look https://f.test/a");
-  });
-
   it("says why a rename failed, and lets go of it as it is tried again", () => {
     const failed = fold(
       kept("", 0, "a").uploading,
       { _tag: "Renaming", key: "a" },
-      { _tag: "RenameFailed", failure: { _tag: "JournalFailed" }, key: "a" }
+      { _tag: "RenameFailed", failure: { _tag: "UnknownUpload" }, key: "a" }
     );
 
     const again = fold(failed, { _tag: "Renaming", key: "a" });
@@ -439,7 +427,7 @@ describe("a file kept", () => {
         stage?._tag === "Kept" ? { failure: stage.failure, renaming: stage.renaming } : stage
       )
     ).toStrictEqual([
-      { failure: { _tag: "JournalFailed" }, renaming: false },
+      { failure: { _tag: "UnknownUpload" }, renaming: false },
       { failure: undefined, renaming: true },
     ]);
   });
@@ -760,15 +748,15 @@ describe("why a file was not kept, in words", () => {
     );
   });
 
-  it("says the store is full, and how much uploads may hold in all", () => {
-    expect(failureText({ ...named, failure: { _tag: "StoreFull", maxTotal: 2 * mib } })).toBe(
-      "Storage is full: uploads can total 2.1 MB, so cat.png was not kept."
-    );
+  it("says the daemon's own reason for refusing a file", () => {
+    expect(
+      failureText({ ...named, failure: { _tag: "Refused", reason: "The file is empty." } })
+    ).toBe("cat.png was not kept. The file is empty.");
   });
 
-  it("says the history could not be written", () => {
-    expect(failureText({ ...named, failure: { _tag: "JournalFailed" } })).toBe(
-      "The daemon could not write its history, so cat.png was not kept."
+  it("says an upload stopped once nothing more of it was sent", () => {
+    expect(failureText({ ...named, failure: { _tag: "Stalled" } })).toBe(
+      "Nothing more of cat.png was sent for 30 seconds, so its upload was stopped."
     );
   });
 
@@ -865,5 +853,146 @@ describe("a draft set aside while its files upload", () => {
       aside: anchorAdded(composers, place, 2, "/go "),
       draft: anchorAdded(typed(initialComposers, "look  please"), place, 2, "look  please"),
     }).toStrictEqual({ aside: "look  please".length, draft: 2 });
+  });
+});
+
+describe("trying a failed file again", () => {
+  // Offered where the same bytes could fare otherwise, and never where they are refused again.
+  it.each([
+    [{ _tag: "NoAnswer", sent: true }, true],
+    [{ _tag: "NoAnswer", sent: false }, true],
+    [{ _tag: "Stalled" }, true],
+    [{ _tag: "StoreUnavailable" }, true],
+    [{ _tag: "Unexpected" }, true],
+    [{ _tag: "OverLimit", before: true, maxSize: mib }, false],
+    [{ _tag: "OverLimit", before: false, maxSize: mib }, false],
+    [{ _tag: "Refused", reason: "The file is empty." }, false],
+  ] satisfies readonly (readonly [UploadFailure, boolean])[])(
+    "for %o is offered: %s",
+    (failure, offered) => {
+      expect(retryable(failure)).toBe(offered);
+    }
+  );
+
+  it("checks it again from where it was added, its anchor having followed the draft", () => {
+    const failed = fold(addedAt(4, file("a")), {
+      _tag: "Failed",
+      failure: { _tag: "Stalled" },
+      key: "a",
+    });
+
+    const state = edited(
+      { composers: typed(initialComposers, "look"), uploading: failed },
+      "oh look"
+    );
+
+    const again = fold(state.uploading, { _tag: "Retried", key: "a" });
+
+    expect(pendingIn(again, place).map(({ anchor, stage }) => ({ anchor, stage }))).toStrictEqual([
+      { anchor: 7, stage: { _tag: "Checking" } },
+    ]);
+  });
+
+  it("leaves a file that would be refused again, and one not failed, as they are", () => {
+    const refused = fold(addedAt(0, file("a")), {
+      _tag: "Failed",
+      failure: { _tag: "Refused", reason: "The file is empty." },
+      key: "a",
+    });
+
+    const sendingOne = addedAt(0, file("b"));
+
+    expect([
+      fold(refused, { _tag: "Retried", key: "a" }),
+      fold(sendingOne, { _tag: "Retried", key: "b" }),
+    ]).toStrictEqual([refused, sendingOne]);
+  });
+});
+
+describe("how much of a file was sent, as a percentage", () => {
+  it.each([
+    ["nothing before the browser said", undefined, undefined],
+    ["nothing of a file of no size", { loaded: 0, total: 0 }, undefined],
+    ["0 at the start", { loaded: 0, total: 1000 }, 0],
+    ["a whole number, rounded down", { loaded: 427, total: 1000 }, 42],
+    ["99 just short of the end, never 100", { loaded: 999, total: 1000 }, 99],
+    ["100 once all of it was sent", { loaded: 1000, total: 1000 }, 100],
+  ] as const)("says %s", (_case, progress, percent) => {
+    expect(percentOf(progress)).toBe(percent);
+  });
+});
+
+/**
+ * A file kept with its link in a draft, then removed from its Message.
+ * @param text - The draft, with `L` where the link stands.
+ * @returns The draft after.
+ */
+const removedFrom = (text: string) => {
+  const link = "https://f.test/a";
+  const state = edited(kept("", 0, "a"), text.replaceAll("L", link));
+
+  return textOf({ composers: removed(state.uploading, state.composers, "a").composers });
+};
+
+describe("removing a file kept from its message", () => {
+  // The link goes, and the one space `insertLink` put beside it, so the words either side are
+  // one space apart and nothing is left at an end.
+  it.each([
+    ["alone", "L", ""],
+    ["leading a caption", "L look", "look"],
+    ["after words", "look L", "look"],
+    ["between words", "look L there", "look there"],
+    ["before a new line", "look L\nthere", "look\nthere"],
+    ["every place it stands", "L and L", "and"],
+    ["twice side by side", "look L L", "look"],
+  ])("takes the link out %s", (_case, text, left) => {
+    expect(removedFrom(text)).toBe(left);
+  });
+
+  it("moves an anchor after the link back by what was taken out, and lets go of the file", () => {
+    const state = kept("one two", 4, "a");
+    const pending = fold(state.uploading, ...arrived(textOf(state).length, [file("late")], on));
+    const after = removed(pending, state.composers, "a");
+    const late = keep({ composers: after.composers, uploading: after.state }, "late");
+
+    expect({
+      pending: late.uploading.pending.map((one) => one.key),
+      text: textOf(late),
+    }).toStrictEqual({
+      pending: ["late"],
+      text: "one two https://f.test/late",
+    });
+  });
+
+  it("says where a caret goes: back by each stretch before it, to its start within one", () => {
+    const cuts = [
+      { end: 5, start: 2 },
+      { end: 10, start: 8 },
+    ];
+
+    expect([0, 2, 3, 5, 6, 8, 9, 10, 12].map((at) => cutAt(at, cuts))).toStrictEqual([
+      0, 2, 2, 2, 3, 5, 5, 5, 7,
+    ]);
+  });
+
+  it("leaves a draft the Owner edited the link out of, and still lets go of the file", () => {
+    const state = edited(kept("look", 4, "a"), "look at this");
+    const after = removed(state.uploading, state.composers, "a");
+
+    expect({
+      cut: after.cut,
+      pending: after.state.pending,
+      text: textOf({ composers: after.composers }),
+    }).toStrictEqual({ cut: undefined, pending: [], text: "look at this" });
+  });
+
+  it("changes nothing for a file not kept", () => {
+    const state = { composers: typed(initialComposers, "look"), uploading: addedAt(4, file("a")) };
+    const after = removed(state.uploading, state.composers, "a");
+
+    expect({ composers: after.composers, state: after.state }).toStrictEqual({
+      composers: state.composers,
+      state: state.uploading,
+    });
   });
 });

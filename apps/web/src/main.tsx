@@ -18,7 +18,6 @@ import { App } from "./app/app.tsx";
 import { channelSync } from "./channel/atoms.ts";
 import { draftsCarried } from "./composer/atoms.ts";
 import { chantypesSync, completer, emojiLoader } from "./composer/completion.ts";
-import { uploadsSignedOut } from "./composer/uploading.ts";
 import { lookupSync } from "./lookup/atoms.ts";
 import { nickMenuSync } from "./nick/atoms.ts";
 import { optionsSync } from "./options/atoms.ts";
@@ -31,6 +30,7 @@ import { marking } from "./reading/atoms.ts";
 import { check } from "./sign-in/atoms.ts";
 import { watchTheme } from "./theme/atoms.ts";
 import { sync } from "./timelines/atoms.ts";
+import { uploadsLetGo } from "./uploads/uploading.ts";
 
 const registry = AtomRegistry.make({ scheduleTask });
 
@@ -72,8 +72,9 @@ registry.mount(nickMenuSync);
 // Each Pane's Lookup card, let go of with its Pane, and every one on signing out.
 registry.mount(lookupSync);
 
-// Every file uploading from the composers, and its preview, let go of on signing out.
-registry.mount(uploadsSignedOut);
+// The preview and bytes of each file uploading from the composers, let go of once nothing
+// needs them, and every file let go of on signing out.
+registry.mount(uploadsLetGo);
 
 // Whether the Owner can see the page, and its title, kept in one place for its whole life.
 watchPage(registry);
