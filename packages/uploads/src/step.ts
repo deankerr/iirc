@@ -50,7 +50,8 @@ export interface Step {
   /**
    * Runs the step. A file iirc will not host fails with `UploadRefused`, which ends the
    * upload and keeps nothing. Anything else a step cannot do, such as a thumbnail it could
-   * not make, is `Unchanged`, never a failure.
+   * not make, is `Unchanged`, never a failure, and a step that needs only the `head` is
+   * always `Unchanged`.
    */
   readonly run: (input: StepInput) => Effect.Effect<StepResult, UploadRefused>;
 }

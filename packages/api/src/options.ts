@@ -215,6 +215,15 @@ const AwayMessage = Schema.String.check(
 /** The away message Self is marked away with when `away.message` is unset. */
 export const defaultAwayMessage = "Away";
 
+/**
+ * The least and the most pixels `uploads.images.maxEdge` may be. The most is the largest
+ * edge a WebP can have.
+ */
+export const maxEdgeBounds = { maximum: 16_383, minimum: 1 } as const;
+
+/** What `uploads.images.maxEdge` starts as, in pixels. */
+export const defaultMaxEdge = 2560;
+
 /** 100 MiB, in bytes: what `uploads.maxSize` starts as. */
 export const defaultMaxSize = 100_000_000;
 
@@ -271,6 +280,15 @@ export const OwnerOptions = Schema.Struct({
       description: `How many days an upload is kept before it is deleted, from ${expireAfterBounds.minimum} to ${expireAfterBounds.maximum}. When not set, an upload is kept until you delete it.`,
     })
   ),
+  "uploads.images.maxEdge": Schema.Int.check(Schema.isBetween(maxEdgeBounds)).annotate({
+    default: defaultMaxEdge,
+    description: `The longest edge, in pixels, a JPEG, PNG or WebP is made to fit inside when uploads.images.process is on, from ${maxEdgeBounds.minimum} to ${maxEdgeBounds.maximum}. A smaller image is never enlarged. The default is ${defaultMaxEdge}.`,
+  }),
+  "uploads.images.process": Schema.Boolean.annotate({
+    default: true,
+    description:
+      "Whether a JPEG, PNG or WebP is re-encoded on upload: made to fit inside uploads.images.maxEdge, with its location, camera details and other metadata removed. An animated image is always kept as sent. When off, images are kept as sent, metadata and all. The default is on.",
+  }),
   "uploads.listen": Schema.optionalKey(
     ListenAddress.annotate({
       description:

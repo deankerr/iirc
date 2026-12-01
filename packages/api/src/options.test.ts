@@ -24,9 +24,13 @@ const readsUrl = (text: string): string | undefined => {
 const takesListen = Schema.is(ListenAddress);
 
 describe("the options under away, storage, and uploads", () => {
-  it("are named in full, and only uploads.maxSize starts as anything, at 100 MB", () => {
+  it("are named in full, and only the upload limits and image processing start as anything", () => {
     expect({ defaults: ownerDefaults, names: ownerOptionNames }).toStrictEqual({
-      defaults: { "uploads.maxSize": 100_000_000 },
+      defaults: {
+        "uploads.images.maxEdge": 2560,
+        "uploads.images.process": true,
+        "uploads.maxSize": 100_000_000,
+      },
       names: [
         "away.after",
         "away.message",
@@ -37,6 +41,8 @@ describe("the options under away, storage, and uploads", () => {
         "storage.s3.secretAccessKey",
         "telemetry.otlp.endpoint",
         "uploads.expireAfter",
+        "uploads.images.maxEdge",
+        "uploads.images.process",
         "uploads.listen",
         "uploads.maxSize",
         "uploads.maxTotal",
@@ -49,6 +55,7 @@ describe("the options under away, storage, and uploads", () => {
     expect({
       named: credentialsNamed(
         Schema.decodeSync(OwnerOptions)({
+          ...ownerDefaults,
           "storage.s3.bucket": "uploads",
           "storage.s3.secretAccessKey": "bucket-secret",
           "uploads.maxSize": 1,

@@ -15,6 +15,15 @@ import { SecureRandom } from "effect/crypto";
 import { Headers, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
+import { isLosslessWebp } from "./animation.ts";
+import {
+  animated,
+  cameraName,
+  claimedPng,
+  holds,
+  phoneJpeg,
+  translucentPng,
+} from "./images.fixture.ts";
 import { layerUploads } from "./service.ts";
 import type { Settings } from "./settings.ts";
 import { StoreUnavailable, UploadStore } from "./store.ts";
@@ -307,6 +316,227 @@ describe("serving an upload", () => {
   });
 });
 
+/**
+ * Uploads bytes.
+ * @param name - The file's name.
+ * @param bytes - The body.
+ * @returns The Upload.
+ */
+const uploadBytes = (name: string, bytes: Uint8Array) =>
+  Uploads.pipe(Effect.flatMap((uploads) => uploads.upload(Stream.make(bytes), Option.some(name))));
+
+/**
+ * The bytes a response's body holds.
+ * @param response - The response.
+ * @returns Its status, type and bytes.
+ */
+const bytesOf = (response: HttpServerResponse.HttpServerResponse) =>
+  Effect.promise(async () => {
+    const web = HttpServerResponse.toWeb(response);
+
+    return {
+      bytes: new Uint8Array(await web.arrayBuffer()),
+      status: web.status,
+      type: web.headers.get("content-type"),
+    };
+  });
+
+/**
+ * What `Bun.Image` reads of an image's header.
+ * @param bytes - The image.
+ * @returns Its size and format.
+ */
+const sizeOf = (bytes: Uint8Array) =>
+  Effect.promise(async () => await new Bun.Image(bytes).metadata());
+
+// Images are fitted inside 64 px, so the fixtures stay small.
+const images = (process: boolean) => settingsOn({ images: { maxEdge: 64, process } });
+
+describe("an image", () => {
+  const held = new Map<string, Uint8Array>();
+
+  it.effect("that is large comes back smaller, still a JPEG, upright, without EXIF", () =>
+    Effect.gen(function* () {
+      // Stored 200 by 100, on its side, with EXIF saying to turn it upright.
+      const sent = yield* Effect.promise(async () => await phoneJpeg(200, 100));
+      const kept = yield* uploadBytes("photo.jpg", sent);
+      const stored = held.get(kept.id) ?? new Uint8Array();
+
+      expect({
+        exif: holds(stored, "Exif") || holds(stored, cameraName),
+        size: yield* sizeOf(stored),
+        smaller: kept.size < sent.length,
+        type: kept.type,
+      }).toStrictEqual({
+        exif: false,
+        size: { format: "jpeg", height: 64, width: 32 },
+        smaller: true,
+        type: "image/jpeg",
+      });
+      expect(kept.size).toBe(stored.length);
+    }).pipe(Effect.provide(service(images(true), held)))
+  );
+
+  it.effect("that is small is not enlarged, and keeps its transparency", () =>
+    Effect.gen(function* () {
+      const sent = yield* Effect.promise(async () => await translucentPng(20, 10));
+      const kept = yield* uploadBytes("dot.png", sent);
+      const stored = held.get(kept.id) ?? new Uint8Array();
+
+      // A PNG's colour type, in its header, is 6 for colour with alpha.
+      expect([yield* sizeOf(stored), stored[25]]).toStrictEqual([
+        { format: "png", height: 10, width: 20 },
+        6,
+      ]);
+    }).pipe(Effect.provide(service(images(true), held)))
+  );
+
+  it.effect("that is a lossless WebP stays lossless", () =>
+    Effect.gen(function* () {
+      const sent = yield* Effect.promise(
+        async () =>
+          await new Bun.Image(await translucentPng(100, 50)).webp({ lossless: true }).bytes()
+      );
+
+      const kept = yield* uploadBytes("art.webp", sent);
+      const stored = held.get(kept.id) ?? new Uint8Array();
+
+      expect([yield* sizeOf(stored), isLosslessWebp(stored)]).toStrictEqual([
+        { format: "webp", height: 32, width: 64 },
+        true,
+      ]);
+    }).pipe(Effect.provide(service(images(true), held)))
+  );
+
+  it.effect("that is animated comes back byte for byte, with a thumbnail of its first frame", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const sent = animated(yield* Effect.promise(async () => await translucentPng(200, 100)));
+      const kept = yield* uploadBytes("moving.png", sent);
+      const thumbnail = yield* bytesOf(yield* uploads.serve(kept.id, "thumbnail", Headers.empty));
+
+      expect(held.get(kept.id)).toStrictEqual(sent);
+      expect([kept.hasThumbnail, thumbnail.type, yield* sizeOf(thumbnail.bytes)]).toStrictEqual([
+        true,
+        "image/webp",
+        { format: "webp", height: 100, width: 200 },
+      ]);
+    }).pipe(Effect.provide(service(images(true), held)))
+  );
+
+  it.effect("is stored as sent with processing off, and still has a thumbnail", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const sent = yield* Effect.promise(async () => await phoneJpeg(1000, 500));
+      const kept = yield* uploadBytes("photo.jpg", sent);
+      const thumbnail = yield* bytesOf(yield* uploads.serve(kept.id, "thumbnail", Headers.empty));
+
+      expect(held.get(kept.id)).toStrictEqual(sent);
+      expect([kept.hasThumbnail, yield* sizeOf(thumbnail.bytes)]).toStrictEqual([
+        true,
+        { format: "webp", height: 480, width: 240 },
+      ]);
+    }).pipe(Effect.provide(service(images(false), held)))
+  );
+
+  it.effect("whose thumbnail cannot be made is kept without one", () =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const sent = claimedPng(20_000, 20_000);
+      const kept = yield* uploadBytes("huge.png", sent);
+
+      expect([kept.hasThumbnail, held.get(kept.id)]).toStrictEqual([false, sent]);
+      expect(yield* Effect.flip(uploads.serve(kept.id, "thumbnail", Headers.empty))).toMatchObject({
+        _tag: "UnknownUpload",
+      });
+    }).pipe(Effect.provide(service(images(false), held)))
+  );
+});
+
+describe("an image whose thumbnail the store cannot keep", () => {
+  const held = new Map<string, Uint8Array>();
+
+  // A store that keeps files, and is unavailable for a thumbnail.
+  const store = Layer.effect(
+    UploadStore,
+    UploadStore.pipe(
+      Effect.map((memory) =>
+        UploadStore.of({
+          ...memory,
+          put: (key, bytes) =>
+            key.endsWith(".thumb")
+              ? Effect.fail(new StoreUnavailable({ reason: "full" }))
+              : memory.put(key, bytes),
+        })
+      )
+    )
+  ).pipe(Layer.provide(layerMemoryStore(held)));
+
+  it.effect("is kept, without a thumbnail", () =>
+    Effect.gen(function* () {
+      const sent = yield* Effect.promise(async () => await translucentPng(20, 10));
+      const kept = yield* uploadBytes("dot.png", sent);
+
+      expect([kept.hasThumbnail, (yield* (yield* Uploads).list({})).uploads]).toStrictEqual([
+        false,
+        [kept],
+      ]);
+      expect([...held.keys()]).toStrictEqual([kept.id]);
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(images(true)),
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    )
+  );
+});
+
+describe("an image that is refused", () => {
+  const held = new Map<string, Uint8Array>();
+
+  it.effect.each([
+    {
+      bytes: Uint8Array.from([
+        0,
+        0,
+        0,
+        24,
+        ...new TextEncoder().encode("ftypheic"),
+        ...new Uint8Array(12),
+      ]),
+      name: "a HEIC, saying to send a JPEG",
+      reason: "HEIC images can't be shown in most browsers. Send a JPEG instead.",
+    },
+    {
+      bytes: claimedPng(20_000, 20_000),
+      name: "one over 100 megapixels",
+      reason: "The image is larger than 100 megapixels.",
+    },
+    {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
+      name: "one the decoder cannot read",
+      reason: "The image can't be read. It may be damaged.",
+    },
+  ])("is $name, leaving nothing", ({ bytes, reason }) =>
+    Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const refused = yield* Effect.flip(uploadBytes("image", bytes));
+
+      expect(refused).toMatchObject({ _tag: "UploadRefused", reason });
+      expect([(yield* uploads.list({})).uploads, held.size]).toStrictEqual([[], 0]);
+    }).pipe(Effect.provide(service(images(true), held)))
+  );
+});
+
 describe("the log of an upload", () => {
   it.effect("is one line for each: what was kept, or why nothing was", () => {
     const lines: { level: string; annotations: Readonly<Record<string, string>> }[] = [];
@@ -323,7 +553,10 @@ describe("the log of an upload", () => {
     return Effect.gen(function* () {
       const kept = yield* upload("a.txt", "abc");
 
-      yield* Effect.flip(upload("b.txt", "12345678901"));
+      yield* Effect.flip(upload("b.txt", "1".repeat(10_001)));
+
+      const sent = yield* Effect.promise(async () => await translucentPng(200, 100));
+      const image = yield* uploadBytes("c.png", sent);
 
       expect(lines).toMatchObject([
         {
@@ -337,10 +570,26 @@ describe("the log of an upload", () => {
           },
           level: "Info",
         },
-        { annotations: { reason: "The file is larger than 10 bytes." }, level: "Warn" },
+        { annotations: { reason: "The file is larger than 10000 bytes." }, level: "Warn" },
+        {
+          annotations: {
+            receivedBytes: String(sent.length),
+            receivedType: "image/png",
+            storedBytes: String(image.size),
+            storedType: "image/png",
+            thumbnail: "true",
+          },
+          level: "Info",
+        },
       ]);
+      expect(image.size).not.toBe(sent.length);
     }).pipe(
-      Effect.provide(Layer.mergeAll(service(settingsOn({ maxSize: 10 })), Logger.layer([keeping])))
+      Effect.provide(
+        Layer.mergeAll(
+          service(settingsOn({ images: { maxEdge: 64, process: true }, maxSize: 10_000 })),
+          Logger.layer([keeping])
+        )
+      )
     );
   });
 });
