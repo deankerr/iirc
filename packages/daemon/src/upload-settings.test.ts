@@ -1,6 +1,7 @@
 import { ownerDefaults } from "@iirc/api";
 import type { OwnerOptions } from "@iirc/api";
-import { Duration, Option } from "effect";
+import { CredentialName } from "@iirc/protocol/line";
+import { Duration, Option, Redacted, Struct } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { settingsOf } from "./upload-settings.ts";
@@ -21,7 +22,8 @@ describe("the uploads settings the options give", () => {
           "uploads.listen": "127.0.0.1:7668",
           "uploads.maxSize": 5,
         },
-        "/data"
+        "/data",
+        new Map()
       )
     ).toStrictEqual({ _tag: "Off", unsetOptions: ["uploads.publicUrl"] });
   });
@@ -54,11 +56,82 @@ describe("the uploads settings the options give", () => {
       }),
     },
   ])("is on, and $name", ({ expected, options }) => {
-    expect(settingsOf(options, "/data")).toStrictEqual({
+    expect(settingsOf(options, "/data", new Map())).toStrictEqual({
       ...expected,
       _tag: "On",
       publicUrl: "https://files.example.com",
       store: { _tag: "Disk", directory: "/data/uploads" },
+    });
+  });
+
+  describe("with storage.type set to s3", () => {
+    const bucket = {
+      "storage.s3.accessKeyId": CredentialName.make("bucket-id"),
+      "storage.s3.bucket": "uploads",
+      "storage.s3.endpoint": "https://s3.example.com",
+      "storage.s3.region": "auto",
+      "storage.s3.secretAccessKey": CredentialName.make("bucket-secret"),
+      "storage.type": "s3",
+    } as const;
+
+    const secret = Redacted.make("shh");
+
+    const bothHeld = new Map([
+      [CredentialName.make("bucket-id"), Redacted.make("AKID")],
+      [CredentialName.make("bucket-secret"), secret],
+    ]);
+
+    it.each([
+      {
+        name: "every bucket option and the public URL while none is set",
+        options: { ...ownerDefaults, "storage.type": "s3" as const },
+        revealed: bothHeld,
+        unset: [
+          "storage.s3.accessKeyId",
+          "storage.s3.bucket",
+          "storage.s3.endpoint",
+          "storage.s3.region",
+          "storage.s3.secretAccessKey",
+          "uploads.publicUrl",
+        ],
+      },
+      {
+        name: "the one bucket option not set",
+        options: on(Struct.omit(bucket, ["storage.s3.region"])),
+        revealed: bothHeld,
+        unset: ["storage.s3.region"],
+      },
+      {
+        name: "a key option whose Credential the Vault does not hold",
+        options: on(bucket),
+        revealed: new Map([[CredentialName.make("bucket-id"), Redacted.make("AKID")]]),
+        unset: ["storage.s3.secretAccessKey"],
+      },
+    ])("is off, naming $name", ({ options, revealed, unset }) => {
+      expect(settingsOf(options, "/data", revealed)).toStrictEqual({
+        _tag: "Off",
+        unsetOptions: unset,
+      });
+    });
+
+    it("is on with the bucket and its revealed keys once every option is set", () => {
+      expect(settingsOf(on(bucket), "/data", bothHeld)).toMatchObject({
+        _tag: "On",
+        store: {
+          _tag: "S3",
+          accessKeyId: "AKID",
+          bucket: "uploads",
+          endpoint: "https://s3.example.com",
+          region: "auto",
+          secretAccessKey: secret,
+        },
+      });
+    });
+
+    it("keeps Uploads on disk, whatever the bucket options, when storage.type is disk", () => {
+      expect(
+        settingsOf(on({ ...bucket, "storage.type": "disk" }), "/data", new Map())
+      ).toMatchObject({ _tag: "On", store: { _tag: "Disk", directory: "/data/uploads" } });
     });
   });
 });

@@ -49,6 +49,7 @@ describe("folding the options under away, storage, and uploads", () => {
       options: {
         "storage.s3.accessKeyId": "bucket-key",
         "storage.s3.bucket": "second",
+        "storage.type": "disk",
         "uploads.images.maxEdge": 2560,
         "uploads.images.process": true,
         "uploads.maxSize": 100_000_000,

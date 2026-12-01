@@ -24,9 +24,10 @@ const readsUrl = (text: string): string | undefined => {
 const takesListen = Schema.is(ListenAddress);
 
 describe("the options under away, storage, and uploads", () => {
-  it("are named in full, and only the upload limits and image processing start as anything", () => {
+  it("are named in full, and only the store, the upload limits and image processing start as anything", () => {
     expect({ defaults: ownerDefaults, names: ownerOptionNames }).toStrictEqual({
       defaults: {
+        "storage.type": "disk",
         "uploads.images.maxEdge": 2560,
         "uploads.images.process": true,
         "uploads.maxSize": 100_000_000,
@@ -39,6 +40,7 @@ describe("the options under away, storage, and uploads", () => {
         "storage.s3.endpoint",
         "storage.s3.region",
         "storage.s3.secretAccessKey",
+        "storage.type",
         "telemetry.otlp.endpoint",
         "uploads.expireAfter",
         "uploads.images.maxEdge",
