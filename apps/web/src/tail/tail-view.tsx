@@ -51,7 +51,7 @@ const noNetworks = Atom.make(
  * @param span - The span.
  * @returns The text.
  */
-export const durationText = (span: TailSpan): string =>
+const durationText = (span: TailSpan): string =>
   span.duration < 1 ? "<1ms" : Duration.format(Duration.millis(Math.round(span.duration)));
 
 /**
