@@ -43,6 +43,8 @@ export interface StandIn {
    * @param to - How.
    */
   readonly listing: (to: Answering) => void;
+  /** Leaves every rename and delete from now unanswered. */
+  readonly holdWrites: () => void;
 }
 
 const encodePage = Schema.encodeSync(UploadPage);
@@ -67,6 +69,7 @@ export const standIn = (scene: Scene): StandIn => {
   const asked: string[] = [];
   let held = [...scene.uploads];
   let listing = scene.list;
+  let writesHeld = false;
 
   const network = HttpClient.make((request, url) => {
     asked.push(`${request.method} ${url.pathname}${url.search}`);
@@ -85,10 +88,13 @@ export const standIn = (scene: Scene): StandIn => {
       }
 
       // As the Daemon's does, a cursor names the last Upload of its page, so a page read
-      // again after a delete can end on another Upload, and the next begin elsewhere.
-      const order = scene.uploads.map((one): string => one.id);
+      // again after a delete can end on another Upload, and the next begin elsewhere. By
+      // name, a rename can move an Upload to another page.
+      const byName = url.searchParams.get("sort") === "name";
+      const listed = byName ? held.toSorted((a, b) => a.name.localeCompare(b.name)) : held;
+      const order = (byName ? listed : scene.uploads).map((one): string => one.id);
       const from = after === null ? -1 : order.indexOf(after);
-      const rest = held.filter((one) => order.indexOf(one.id) > from);
+      const rest = listed.filter((one) => order.indexOf(one.id) > from);
       const uploads = rest.slice(0, scene.pageSize);
       const last = uploads.at(-1);
 
@@ -121,6 +127,10 @@ export const standIn = (scene: Scene): StandIn => {
       return answered(request, Response.json({ _tag: "UnknownUpload" }, { status: 404 }));
     }
 
+    if (writesHeld) {
+      return Effect.never;
+    }
+
     if (request.method === "DELETE") {
       held = held.filter((one) => one !== found);
 
@@ -151,6 +161,9 @@ export const standIn = (scene: Scene): StandIn => {
 
   return {
     asked,
+    holdWrites: () => {
+      writesHeld = true;
+    },
     layer: Layer.effect(DaemonClient, HttpApiClient.make(DaemonApi)).pipe(
       Layer.provide(signedIn),
       Layer.provide(Layer.succeed(HttpClient.HttpClient, network))

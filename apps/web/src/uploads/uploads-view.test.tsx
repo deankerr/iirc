@@ -20,26 +20,11 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 const drawings: (() => void)[] = [];
 
 /**
- * Draws the view in a new registry, over a stand-in Daemon playing a fixture's scene.
- * @param name - The fixture's name.
- * @returns Where it is drawn, the registry, and the stand-in.
+ * Draws the view in a registry, as opening it does.
+ * @param registry - The registry.
+ * @returns Where it is drawn.
  */
-const shown = async (name: string) => {
-  const fixture = listFixtures.find((one) => one.name === name);
-
-  if (fixture === undefined) {
-    throw new Error(`no fixture of ${name}`);
-  }
-
-  const daemon = standIn(fixture.scene);
-
-  const registry = AtomRegistry.make({
-    initialValues: [
-      [runtime.layer, daemon.layer],
-      [galleryShown, fixture.gallery],
-    ],
-  });
-
+const drawn = async (registry: AtomRegistry.AtomRegistry) => {
   const container = document.createElement("div");
   const root = createRoot(container);
 
@@ -61,7 +46,38 @@ const shown = async (name: string) => {
     container.remove();
   });
 
-  return { container, daemon, registry };
+  return container;
+};
+
+/**
+ * Draws the view in a new registry, over a stand-in Daemon playing a fixture's scene.
+ * @param name - The fixture's name.
+ * @returns Where it is drawn, the registry, and the stand-in.
+ */
+const shown = async (name: string) => {
+  const fixture = listFixtures.find((one) => one.name === name);
+
+  if (fixture === undefined) {
+    throw new Error(`no fixture of ${name}`);
+  }
+
+  const daemon = standIn(fixture.scene);
+
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [runtime.layer, daemon.layer],
+      [galleryShown, fixture.gallery],
+    ],
+  });
+
+  return { container: await drawn(registry), daemon, registry };
+};
+
+/** Takes down every view drawn so far, as closing it does. */
+const closed = () => {
+  for (const takeDown of drawings.splice(0)) {
+    takeDown();
+  }
 };
 
 /**
@@ -101,6 +117,34 @@ const press = async (selector: string, text?: string) => {
 const chooseFor = async (name: string, action: string) => {
   await press(`button[aria-label="actions for ${name}"]`);
   await press('[role="menuitem"]', action);
+};
+
+/**
+ * Renames an Upload through its menu and the dialog.
+ * @param name - Its name.
+ * @param to - The new name.
+ */
+const renamed = async (name: string, to: string) => {
+  await chooseFor(name, "rename");
+
+  const input = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLInputElement>(
+      `input[aria-label="new name for ${name}"]`
+    );
+
+    if (found === null) {
+      throw new Error(`no field to rename ${name}`);
+    }
+
+    return found;
+  });
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, to);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+  await press("button", "save");
 };
 
 /**
@@ -212,28 +256,8 @@ describe(UploadsView, () => {
 
     const asked = listsAsked(daemon);
 
-    for (const takeDown of drawings.splice(0)) {
-      takeDown();
-    }
-
-    const container = document.createElement("div");
-    const root = createRoot(container);
-
-    document.body.append(container);
-    drawings.push(() => {
-      act(() => {
-        root.unmount();
-      });
-      container.remove();
-    });
-    await act(async () => {
-      root.render(
-        <RegistryContext.Provider value={registry}>
-          <UploadsView pane="pane-1" />
-        </RegistryContext.Provider>
-      );
-      await Promise.resolve();
-    });
+    closed();
+    await drawn(registry);
     await vi.waitFor(() => {
       expect(listsAsked(daemon)).toHaveLength(3);
     });
@@ -327,6 +351,67 @@ describe(UploadsView, () => {
       deleted: ["DELETE /api/uploads/0123456789abcd03"],
       lists: 2,
     });
+  });
+
+  it("takes no second rename or delete of an upload while its rename is unanswered", async () => {
+    const { daemon } = await shown("listed");
+
+    await saying("holiday.jpg");
+    daemon.holdWrites();
+    await renamed("holiday.jpg", "beach.jpg");
+    await press('button[aria-label="actions for holiday.jpg"]');
+
+    const disabled = await vi.waitFor(() => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')];
+
+      expect(items.length).toBeGreaterThan(0);
+
+      return items.flatMap((item) =>
+        item.getAttribute("aria-disabled") === "true" ? [item.textContent] : []
+      );
+    });
+
+    expect({
+      disabled,
+      writes: daemon.asked.filter((one) => !one.startsWith("GET")),
+    }).toStrictEqual({
+      disabled: ["rename", "delete"],
+      writes: ["PATCH /api/uploads/0123456789abcd00"],
+    });
+  });
+
+  it("shows an upload renamed onto an earlier page once, while the page after is read", async () => {
+    const { container, daemon } = await shown("more than a page");
+
+    await saying("voice-note.ogg");
+    await press('[data-choice="sort"] button');
+    await press('[role="option"]', "name");
+    await press("button", "load more");
+    await saying("voice-note.ogg");
+    daemon.listing("StallsMore");
+    await renamed("voice-note.ogg", "aa.ogg");
+    await saying("aa.ogg");
+
+    const names = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")].map(
+      (row) => row.cells[1]?.textContent
+    );
+
+    expect(names.filter((name) => name === "aa.ogg" || name === "voice-note.ogg")).toStrictEqual([
+      "aa.ogg",
+    ]);
+  });
+
+  it("asks nothing it was asking when the view closed, once it opens again", async () => {
+    const { registry } = await shown("listed");
+
+    await saying("build.log");
+    await chooseFor("build.log", "delete");
+    await saying("Delete build.log?");
+    closed();
+    await drawn(registry);
+    await saying("holiday.jpg");
+
+    expect(document.body.textContent).not.toContain("Delete build.log?");
   });
 
   it("says where uploads are kept and what they take", async () => {

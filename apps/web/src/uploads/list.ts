@@ -259,9 +259,12 @@ export const listing = Atom.make((get): Listing => {
       const from =
         before?._tag === "Listed" ? before.uploads.findIndex((one) => one.id === last) : -1;
 
+      // An Upload renamed onto a page read already shows there, not again under its old name.
+      const read = new Set(uploads.map((one) => one.id));
+
       const kept =
         stopped === "Loading" && before?._tag === "Listed" && from !== -1
-          ? before.uploads.slice(from + 1)
+          ? before.uploads.slice(from + 1).filter((one) => !read.has(one.id))
           : [];
 
       return { _tag: "Listed", more: stopped, uploads: [...uploads, ...kept] };
@@ -397,8 +400,27 @@ const editFailureOf = (error: RenameError | DeleteError): EditFailure | "SignedO
 };
 
 /**
- * Sends a rename or a delete, then reads the list again when it was done, notes why when
- * it was not, and signs the page out when the sign-in was refused.
+ * The Uploads a rename or a delete was sent for and not yet answered. Another is not sent
+ * for one of them meanwhile, since the Daemon could take the older last.
+ */
+export const writing = Atom.make<readonly string[]>([]).pipe(Atom.keepAlive);
+
+/**
+ * Notes that a write for an Upload was sent, or answered.
+ * @param registry - The registry.
+ * @param id - The Upload's id.
+ * @param sent - Whether it was sent, rather than answered.
+ */
+const wrote = (registry: AtomRegistry.AtomRegistry, id: string, sent: boolean) => {
+  const others = registry.get(writing).filter((one) => one !== id);
+
+  registry.set(writing, sent ? [...others, id] : others);
+};
+
+/**
+ * Sends a rename or a delete, unless one is unanswered for the Upload, then reads the list
+ * again when it was done, notes why when it was not, and signs the page out when the
+ * sign-in was refused.
  * @param registry - The registry.
  * @param upload - The Upload.
  * @param of - What was asked.
@@ -411,22 +433,35 @@ const edit = (
   of: "Rename" | "Delete",
   sent: Effect.Effect<unknown, RenameError | DeleteError>
 ) =>
-  sent.pipe(
-    Effect.match({
-      onFailure: (error) => {
-        const failure = editFailureOf(error);
+  Effect.suspend(() => {
+    if (registry.get(writing).includes(upload.id)) {
+      return Effect.void;
+    }
 
-        if (failure === "SignedOut") {
-          signedOut(registry);
-        } else {
-          noted(registry, { failed: true, text: editFailureText(failure, upload.name, of) });
-        }
-      },
-      onSuccess: () => {
-        readAgain(registry);
-      },
-    })
-  );
+    wrote(registry, upload.id, true);
+
+    return sent.pipe(
+      Effect.match({
+        onFailure: (error) => {
+          const failure = editFailureOf(error);
+
+          if (failure === "SignedOut") {
+            signedOut(registry);
+          } else {
+            noted(registry, { failed: true, text: editFailureText(failure, upload.name, of) });
+          }
+        },
+        onSuccess: () => {
+          readAgain(registry);
+        },
+      }),
+      Effect.ensuring(
+        Effect.sync(() => {
+          wrote(registry, upload.id, false);
+        })
+      )
+    );
+  });
 
 /** Renames an Upload in the list. A name it already has sends nothing. */
 export const renameListed = runtime

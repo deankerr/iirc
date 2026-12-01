@@ -61,6 +61,7 @@ import {
   storageRead,
   submitSearch,
   typeSearch,
+  writing,
 } from "./list.ts";
 import type { Note, Storage } from "./list.ts";
 import { DeleteDialog, RenameDialog } from "./upload-dialogs.tsx";
@@ -161,6 +162,8 @@ const Actions = ({ upload }: { readonly upload: Upload }) => {
   const search = useAtomSet(showSearch);
   const [shown, setShown] = useState(false);
   const inPlace = thumbnailed(upload.type);
+  // Another write for an Upload waits until the Daemon answers the one sent.
+  const busy = useAtomValue(writing).includes(upload.id);
 
   const actions = new Map<string, () => void>([
     [
@@ -204,6 +207,7 @@ const Actions = ({ upload }: { readonly upload: Upload }) => {
           <Menu
             aria-label={`actions for ${upload.name}`}
             className={styles.menu}
+            disabledKeys={busy ? ["rename", "delete"] : []}
             onAction={(key) => {
               actions.get(String(key))?.();
             }}
@@ -630,9 +634,13 @@ export const UploadsView = ({ pane }: { readonly pane: string }) => {
   const off = AsyncResult.isSuccess(storage) && storage.value._tag === "Off";
 
   // What was read is kept while the view is closed, and read again when it next opens.
+  // A question open as it closed is let go, so opening it again, perhaps signed in anew,
+  // asks nothing.
   useEffect(
     () => () => {
       readAgain(registry);
+      registry.set(deleteAsked, undefined);
+      registry.set(renameAsked, undefined);
     },
     [registry]
   );
