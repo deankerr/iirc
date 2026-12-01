@@ -53,27 +53,28 @@ export const runSteps = Effect.fnUntraced(function* (
   let piped: Piped = { bytes, thumbnail: undefined, type: detected.type };
 
   for (const step of applying) {
-    const { outcome, thumbnail } = yield* step
-      .run({
-        bytes: step.needs === "head" ? piped.bytes.subarray(0, headLength) : piped.bytes,
-        detected: { kind: detected.kind, type: piped.type },
-        settings,
-      })
-      .pipe(
-        Effect.tap((result) =>
-          Effect.annotateCurrentSpan({
-            "uploads.step.outcome": result.outcome._tag,
-            "uploads.step.thumbnail": result.thumbnail !== undefined,
-          })
-        ),
-        Effect.tapError((refused: UploadRefused) =>
-          Effect.annotateCurrentSpan({
-            "uploads.step.outcome": "Refused",
-            "uploads.step.reason": refused.reason,
-          })
-        ),
-        Effect.withSpan(`uploads.${step.name}`)
-      );
+    const input = {
+      bytes: step.needs === "head" ? piped.bytes.subarray(0, headLength) : piped.bytes,
+      detected: { kind: detected.kind, type: piped.type },
+      settings,
+    };
+
+    // Suspended, so whatever a step does before its Effect runs is inside its span.
+    const { outcome, thumbnail } = yield* Effect.suspend(() => step.run(input)).pipe(
+      Effect.tap((result) =>
+        Effect.annotateCurrentSpan({
+          "uploads.step.outcome": result.outcome._tag,
+          "uploads.step.thumbnail": result.thumbnail !== undefined,
+        })
+      ),
+      Effect.tapError((refused: UploadRefused) =>
+        Effect.annotateCurrentSpan({
+          "uploads.step.outcome": "Refused",
+          "uploads.step.reason": refused.reason,
+        })
+      ),
+      Effect.withSpan(`uploads.${step.name}`)
+    );
 
     piped = {
       bytes: outcome._tag === "Replaced" ? outcome.bytes : piped.bytes,

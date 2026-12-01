@@ -42,17 +42,20 @@ const png = (...chunks: readonly (readonly [string, number])[]) =>
  * @param chunks - Each chunk's FourCC and size.
  * @returns The WebP.
  */
-const webp = (...chunks: readonly (readonly [string, number])[]) =>
-  Uint8Array.from([
-    ...ascii("RIFF"),
-    ...u32(0, true),
-    ...ascii("WEBP"),
-    ...chunks.flatMap(([fourCc, size]) => [
-      ...ascii(fourCc),
-      ...u32(size, true),
-      ...Array.from({ length: size + (size % 2) }, () => 0),
-    ]),
+const webp = (...chunks: readonly (readonly [string, number])[]) => {
+  const body = chunks.flatMap(([fourCc, size]) => [
+    ...ascii(fourCc),
+    ...u32(size, true),
+    ...Array.from({ length: size + (size % 2) }, () => 0),
   ]);
+
+  return Uint8Array.from([
+    ...ascii("RIFF"),
+    ...u32(4 + body.length, true),
+    ...ascii("WEBP"),
+    ...body,
+  ]);
+};
 
 describe("whether an image is animated", () => {
   it.each([
@@ -78,6 +81,12 @@ describe("whether an image is animated", () => {
       true,
     ],
     ["a WebP with no ANIM chunk", "image/webp", webp(["VP8X", 10], ["VP8 ", 9]), false],
+    [
+      "a still WebP followed by an ANIM chunk past the end its RIFF header declares",
+      "image/webp",
+      Uint8Array.from([...webp(["VP8 ", 9]), ...ascii("ANIM"), ...u32(6, true), 0, 0, 0, 0, 0, 0]),
+      false,
+    ],
     ["a JPEG", "image/jpeg", Uint8Array.from([0xff, 0xd8, 0xff]), false],
   ] as const)("is %s", (_, type, bytes, animated) => {
     expect(isAnimated(type, bytes)).toBe(animated);

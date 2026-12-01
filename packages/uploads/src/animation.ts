@@ -49,8 +49,11 @@ const webpChunks = (bytes: Uint8Array): readonly string[] => {
   const found: string[] = [];
 
   // Each chunk is its FourCC, its little-endian size and its data, padded to an even
-  // length, after the 12-byte `RIFF <size> WEBP` header.
-  for (let at = 12; at + 8 <= bytes.length;) {
+  // length, after the 12-byte `RIFF <size> WEBP` header. Bytes past the end the header
+  // declares are no part of the image, as a decoder reads it.
+  const end = bytes.length < 8 ? 0 : Math.min(bytes.length, 8 + view.getUint32(4, true));
+
+  for (let at = 12; at + 8 <= end;) {
     const size = view.getUint32(at + 4, true);
 
     found.push(fourCc(bytes, at));
