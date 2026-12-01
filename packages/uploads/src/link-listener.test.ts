@@ -1,6 +1,7 @@
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Stream } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { HttpServer } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 import { HttpApiTest } from "effect/http-api";
@@ -33,7 +34,12 @@ const store = Layer.effect(
 
 const uploads = layerUploads.pipe(
   Layer.provide(
-    Layer.mergeAll(store, layerSettings(settingsOn()), SqliteClient.layer({ filename: ":memory:" }))
+    Layer.mergeAll(
+      store,
+      layerSettings(settingsOn()),
+      SqliteClient.layer({ filename: ":memory:" }),
+      SecureRandom.layerWebCrypto
+    )
   ),
   Layer.orDie
 );

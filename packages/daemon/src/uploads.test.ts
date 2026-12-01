@@ -5,6 +5,7 @@ import type { Settings } from "@iirc/uploads";
 import { layerUploads } from "@iirc/uploads";
 import { layerMemoryStore, layerSettings, settingsOn } from "@iirc/uploads/testing";
 import { Effect, Layer, Option, Redacted, Stream } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { HttpClientRequest, HttpServer } from "effect/http";
 import { HttpApiMiddleware, HttpApiTest } from "effect/http-api";
 
@@ -37,7 +38,8 @@ const daemon = (settings: Settings, held = new Map<string, Uint8Array>()) =>
             Layer.mergeAll(
               layerMemoryStore(held),
               layerSettings(settings),
-              SqliteClient.layer({ filename: ":memory:" })
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
             )
           )
         ),

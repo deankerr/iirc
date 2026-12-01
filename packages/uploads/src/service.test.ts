@@ -11,12 +11,13 @@ import {
   References,
   Stream,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { Headers, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { layerUploads } from "./service.ts";
 import type { Settings } from "./settings.ts";
-import { UploadStore } from "./store.ts";
+import { StoreUnavailable, UploadStore } from "./store.ts";
 import { layerMemoryStore, layerSettings, settingsOn } from "./testing.ts";
 import { Uploads } from "./uploads.ts";
 
@@ -26,15 +27,21 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
  * The service over a fresh in-memory database, a `Map` for the store, and fixed settings.
  * @param settings - The settings in force.
  * @param held - What the store holds.
+ * @param random - The source of ids' bytes.
  * @returns The Layer.
  */
-const service = (settings: Settings, held = new Map<string, Uint8Array>()) =>
+const service = (
+  settings: Settings,
+  held = new Map<string, Uint8Array>(),
+  random: Layer.Layer<SecureRandom.SecureRandom> = SecureRandom.layerWebCrypto
+) =>
   layerUploads.pipe(
     Layer.provide(
       Layer.mergeAll(
         layerMemoryStore(held),
         layerSettings(settings),
-        SqliteClient.layer({ filename: ":memory:" })
+        SqliteClient.layer({ filename: ":memory:" }),
+        random
       )
     ),
     Layer.orDie
@@ -93,6 +100,26 @@ describe("an upload", () => {
         { body: "world", status: 206 },
       ]);
     }).pipe(Effect.provide(service(settingsOn())))
+  );
+
+  it.effect(
+    "is given an id drawn from the secure source, which a link cannot be guessed from",
+    () =>
+      Effect.gen(function* () {
+        const kept = yield* upload("a.txt", "a");
+
+        expect(kept.id).toBe("0000000000000000");
+      }).pipe(
+        Effect.provide(
+          service(
+            settingsOn(),
+            new Map(),
+            Layer.succeed(SecureRandom.SecureRandom)(
+              SecureRandom.make((size) => new Uint8Array(size))
+            )
+          )
+        )
+      )
   );
 
   it.effect("is named for what its bytes are when it has no name", () =>
@@ -166,7 +193,8 @@ describe("an upload that is not kept", () => {
             Layer.mergeAll(
               store,
               layerSettings(settingsOn()),
-              SqliteClient.layer({ filename: ":memory:" })
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
             )
           ),
           Layer.orDie
@@ -233,6 +261,50 @@ describe("serving an upload", () => {
       });
     }).pipe(Effect.provide(service(settingsOn(), held)))
   );
+
+  it.effect("is unavailable, not a response, when its bytes cannot be read once opened", () => {
+    const stored = new Map<string, Uint8Array>();
+
+    // A store that holds the key, but fails on the first byte read, as an unreadable file does.
+    const store = Layer.effect(
+      UploadStore,
+      UploadStore.pipe(
+        Effect.map((memory) =>
+          UploadStore.of({
+            ...memory,
+            read: (key, range) =>
+              Effect.map(memory.read(key, range), () =>
+                Stream.fail(new StoreUnavailable({ reason: "permission denied" }))
+              ),
+          })
+        )
+      )
+    ).pipe(Layer.provide(layerMemoryStore(stored)));
+
+    return Effect.gen(function* () {
+      const uploads = yield* Uploads;
+      const kept = yield* upload("a.txt", "a");
+
+      expect(yield* Effect.flip(uploads.serve(kept.id, "file", Headers.empty))).toMatchObject({
+        _tag: "StorageUnavailable",
+        reason: "permission denied",
+      });
+    }).pipe(
+      Effect.provide(
+        layerUploads.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              store,
+              layerSettings(settingsOn()),
+              SqliteClient.layer({ filename: ":memory:" }),
+              SecureRandom.layerWebCrypto
+            )
+          ),
+          Layer.orDie
+        )
+      )
+    );
+  });
 });
 
 describe("the log of an upload", () => {

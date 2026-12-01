@@ -17,6 +17,7 @@ import {
   Sink,
   Stream,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { HttpServerResponse } from "effect/http";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
@@ -225,10 +226,11 @@ const storageUnavailable = (error: StoreUnavailable) =>
 export const layerUploads: Layer.Layer<
   Uploads,
   SqlError,
-  UploadSettings | UploadStore | SqlClient
+  UploadSettings | UploadStore | SqlClient | SecureRandom.SecureRandom
 > = Layer.effect(
   Uploads,
   Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
     const settings = yield* UploadSettings;
     const store = yield* UploadStore;
     const rows = yield* makeRows;
@@ -262,7 +264,7 @@ export const layerUploads: Layer.Layer<
           }
 
           const kind = detectKind(start.subarray(0, headLength));
-          const id = yield* makeUploadId;
+          const id = yield* Effect.provideService(makeUploadId, SecureRandom.SecureRandom, random);
 
           const row: Omit<Row, "size" | "uploadedAt"> = {
             hasThumbnail: false,
@@ -401,6 +403,18 @@ export const layerUploads: Layer.Layer<
 
             return HttpServerResponse.empty({ headers: answer.headers, status: answer.status });
           }
+
+          // The first byte is read before answering, so bytes that cannot be read are
+          // answered unavailable, rather than a success whose body breaks off at once.
+          const start = answer.body._tag === "Part" ? answer.body.range.start : 0;
+
+          yield* store.read(id, { end: start + 1, start }).pipe(
+            Effect.flatMap(Stream.runDrain),
+            Effect.catchTags({
+              StoreMissing: () => Effect.fail(new UnknownUpload()),
+              StoreUnavailable: storageUnavailable,
+            })
+          );
 
           return HttpServerResponse.stream(bytes, {
             contentLength:

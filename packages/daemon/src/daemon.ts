@@ -239,6 +239,9 @@ const layerCore = (options: DaemonOptions) => {
         SqliteClient.layer({ filename: `${dataDir}/uploads.sqlite` })
       )
     ),
+    // An Upload's id is drawn from the platform's secure source, since it is all that keeps
+    // a link from being guessed.
+    Layer.provide(platform),
     Layer.provideMerge(layerUploadSettings(dataDir))
   );
 

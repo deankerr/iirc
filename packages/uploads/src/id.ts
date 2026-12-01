@@ -1,9 +1,11 @@
 /**
- * An Upload's id, drawn from Effect's `Random`.
+ * An Upload's id, drawn from a secure source of random bytes, never Effect's `Random`, whose
+ * default is `Math.random`: the id is all that keeps a link from being guessed.
  *
  * @packageDocumentation
  */
-import { Effect, Random } from "effect";
+import { Effect } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import { UploadId } from "./contract.ts";
 
@@ -47,10 +49,9 @@ export const encodeUploadId = (bytes: Uint8Array): string => {
   return text;
 };
 
-/** A new id, from `idBytes` bytes of Effect's `Random`. */
-export const makeUploadId: Effect.Effect<UploadId> = Effect.map(
-  Effect.forEach(Array.from({ length: idBytes }), () =>
-    Random.nextIntBetween(0, 256, { halfOpen: true })
-  ),
-  (bytes) => UploadId.make(encodeUploadId(Uint8Array.from(bytes)))
-);
+/** A new id, from `idBytes` bytes of the secure source. */
+export const makeUploadId: Effect.Effect<UploadId, never, SecureRandom.SecureRandom> =
+  SecureRandom.SecureRandom.pipe(
+    Effect.flatMap((random) => random.randomBytes(idBytes)),
+    Effect.map((bytes) => UploadId.make(encodeUploadId(bytes)))
+  );
