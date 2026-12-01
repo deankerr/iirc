@@ -35,6 +35,7 @@ describe("the options under away, storage, and uploads", () => {
         "storage.s3.endpoint",
         "storage.s3.region",
         "storage.s3.secretAccessKey",
+        "telemetry.otlp.endpoint",
         "uploads.expireAfter",
         "uploads.listen",
         "uploads.maxSize",

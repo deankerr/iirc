@@ -266,6 +266,15 @@ export {
   uploadNameMaxLength,
 } from "./uploads.ts";
 
-export { TailDaemon, TailEvent, TailLevel, TailLine, TailNumber, TailRead } from "./tail.ts";
+export {
+  TailDaemon,
+  TailEvent,
+  TailField,
+  TailLevel,
+  TailLine,
+  TailNumber,
+  TailRead,
+  TailSpan,
+} from "./tail.ts";
 
 export { SearchText, TimelineId, unreadCap } from "@iirc/timelines";

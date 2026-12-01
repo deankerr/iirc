@@ -260,6 +260,12 @@ export const OwnerOptions = Schema.Struct({
       description: "The secret that holds the bucket's secret access key.",
     })
   ),
+  "telemetry.otlp.endpoint": Schema.optionalKey(
+    HttpUrl.annotate({
+      description:
+        "Where to send traces: an OpenTelemetry collector's OTLP/HTTP address, an http or https URL such as http://127.0.0.1:4318, to which /v1/traces is added. When not set, no traces are sent.",
+    })
+  ),
   "uploads.expireAfter": Schema.optionalKey(
     Schema.Int.check(Schema.isBetween(expireAfterBounds)).annotate({
       description: `How many days an upload is kept before it is deleted, from ${expireAfterBounds.minimum} to ${expireAfterBounds.maximum}. When not set, an upload is kept until you delete it.`,

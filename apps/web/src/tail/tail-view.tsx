@@ -1,8 +1,8 @@
 /**
  * iirc's own view, labelled `iirc`, which a Pane with nothing open shows: a banner, `iirc`
  * drawn in blocks with the Daemon's version under it, then the Tail's lines at the level
- * `ui.logs` names and above, oldest first, each its time, its words, its annotations,
- * dimmer, and its cause. A line at Warn and above is drawn in the theme's colour for
+ * `ui.logs` names and above, oldest first, each its time, the span it was logged inside
+ * and how long that had run, dimmer, its words, its fields, dimmer, and its cause. A line at Warn and above is drawn in the theme's colour for
  * danger. Everything a line holds is text, never markup. The banner stands above the oldest line and scrolls with
  * the lines, and the view stays at the latest line while the Owner is there, as a Timeline
  * does, by the scroller's reversed column. While no Network is configured, how to start
@@ -11,9 +11,10 @@
  * @packageDocumentation
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { TailLine } from "@iirc/api";
+import type { TailLine, TailSpan } from "@iirc/api";
 import { contained } from "@iirc/frontend/render";
 import { atLeast } from "@iirc/frontend/tail";
+import { Duration } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { listedNetworks, sidebarNetworks } from "../timelines/atoms.ts";
@@ -45,11 +46,20 @@ const noNetworks = Atom.make(
 );
 
 /**
+ * How long a span had run, to the millisecond, such as `12ms` or `1s 234ms`, and under a
+ * millisecond as `<1ms`.
+ * @param span - The span.
+ * @returns The text.
+ */
+const durationText = (span: TailSpan): string =>
+  span.duration < 1 ? "<1ms" : Duration.format(Duration.millis(Math.round(span.duration)));
+
+/**
  * One line of the Tail.
  * @param props - The line.
  * @returns The line.
  */
-const Line = ({ line }: { readonly line: TailLine }) => (
+export const TailLineView = ({ line }: { readonly line: TailLine }) => (
   <li
     className={styles.line}
     data-level={line.level}
@@ -57,6 +67,11 @@ const Line = ({ line }: { readonly line: TailLine }) => (
   >
     <Time at={line.at} className={styles.time} />
     <span className={styles.text}>
+      {line.span === undefined ? null : (
+        <span className={styles.span}>
+          <bdi>{contained(line.span.name)}</bdi> {durationText(line.span)}
+        </span>
+      )}
       <bdi className={styles.message}>{contained(line.message)}</bdi>
       {Object.entries(line.annotations).map(([name, value]) => (
         <bdi className={styles.annotation} key={name}>
@@ -109,7 +124,7 @@ export const TailView = () => {
           {none ? <p className={styles.hint}>{hint}</p> : null}
           <ol className={styles.lines}>
             {lines.map((line) => (
-              <Line key={line.n} line={line} />
+              <TailLineView key={line.n} line={line} />
             ))}
           </ol>
         </div>
