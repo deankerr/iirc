@@ -15,7 +15,7 @@ import type { Upload, UploadKind, UploadSort } from "@iirc/api";
 import { sizeText, thumbnailed } from "@iirc/frontend/uploads";
 import { AsyncResult } from "effect/reactivity";
 import type { KeyboardEvent } from "react";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   Button as AriaButton,
   Input,
@@ -53,6 +53,7 @@ import {
   listing,
   listQuery,
   notes,
+  readAgain,
   renameAsked,
   retryList,
   searchTyped,
@@ -262,7 +263,7 @@ const Table = ({ uploads }: { readonly uploads: readonly Upload[] }) => (
       <col />
       <col className={styles.typeColumn} />
       <col className={styles.sizeColumn} />
-      <col className={styles.whenColumn} />
+      <col className={`${styles.whenColumn} ${styles.uploadedColumn}`} />
       <col className={`${styles.whenColumn} ${styles.expiresColumn}`} />
       <col className={styles.actionsColumn} />
     </colgroup>
@@ -624,6 +625,17 @@ const Notes = () => {
 export const UploadsView = ({ pane }: { readonly pane: string }) => {
   const close = useAtomSet(closeUploads);
   const registry = useContext(RegistryContext);
+  const storage = useAtomValue(storageRead);
+  // The daemon lists nothing while Uploads are off, so the view says nothing of a list.
+  const off = AsyncResult.isSuccess(storage) && storage.value._tag === "Off";
+
+  // What was read is kept while the view is closed, and read again when it next opens.
+  useEffect(
+    () => () => {
+      readAgain(registry);
+    },
+    [registry]
+  );
 
   // Escape closes the view, and gives the composer the focus, as closing the options does,
   // unless something in it took it first: the search while it holds text, a menu, or a
@@ -642,9 +654,7 @@ export const UploadsView = ({ pane }: { readonly pane: string }) => {
       <PaneBar name="uploads" pane={pane} />
       <Controls />
       <StorageLine />
-      <div className={styles.body}>
-        <Listed />
-      </div>
+      <div className={styles.body}>{off ? null : <Listed />}</div>
       <DeleteDialog />
       <RenameDialog />
       <Notes />

@@ -154,7 +154,83 @@ describe(UploadsView, () => {
     await press("button", "load more");
     await saying("invoice.pdf");
 
-    expect(listsAsked(daemon)).toStrictEqual(["", "?after=3"]);
+    expect(listsAsked(daemon)).toStrictEqual(["", "?after=0123456789abcd02"]);
+  });
+
+  it("keeps the rows shown after a delete while the next page is read from where it now begins", async () => {
+    const { container, daemon } = await shown("more than a page");
+
+    await saying("voice-note.ogg");
+    await press("button", "load more");
+    await saying("invoice.pdf");
+    daemon.listing("StallsMore");
+    await chooseFor("holiday.jpg", "delete");
+    await press('[role="alertdialog"] button', "delete");
+    // The first page, read again, ends on build.log, so the next begins after it.
+    await vi.waitFor(() => {
+      expect(listsAsked(daemon)).toContain("?after=0123456789abcd03");
+    });
+
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(6);
+  });
+
+  it("shows what a search with spaces around it found, without reading the pages again", async () => {
+    const { container, daemon } = await shown("more than a page");
+
+    await saying("voice-note.ogg");
+    await press("button", "load more");
+    await saying("invoice.pdf");
+    await search(container, " ");
+
+    expect({
+      lists: listsAsked(daemon).length,
+      rows: container.querySelectorAll("tbody tr").length,
+    }).toStrictEqual({ lists: 2, rows: 6 });
+  });
+
+  it("goes back to a query without reading it again, and reads it again when the view next opens", async () => {
+    const { daemon, registry } = await shown("listed");
+
+    await saying("holiday.jpg");
+    await press('[data-choice="sort"] button');
+    await press('[role="option"]', "oldest");
+    await press('[data-choice="sort"] button');
+    await press('[role="option"]', "newest");
+
+    expect(document.body.textContent).not.toContain("loading…");
+
+    const asked = listsAsked(daemon);
+
+    for (const takeDown of drawings.splice(0)) {
+      takeDown();
+    }
+
+    const container = document.createElement("div");
+    const root = createRoot(container);
+
+    document.body.append(container);
+    drawings.push(() => {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    });
+    await act(async () => {
+      root.render(
+        <RegistryContext.Provider value={registry}>
+          <UploadsView pane="pane-1" />
+        </RegistryContext.Provider>
+      );
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => {
+      expect(listsAsked(daemon)).toHaveLength(3);
+    });
+
+    expect({ again: listsAsked(daemon).at(-1), asked }).toStrictEqual({
+      again: "",
+      asked: ["", "?sort=oldest"],
+    });
   });
 
   it("says the first page failed, and lists it once it is tried again", async () => {
@@ -253,9 +329,12 @@ describe(UploadsView, () => {
   });
 
   it("names the options to set while uploads are off, each opening the settings filtered to it", async () => {
-    const { registry } = await shown("uploads off");
+    const { container, registry } = await shown("uploads off");
 
     await saying("Uploads are off until you set storage.s3.bucket and uploads.publicUrl.");
+    // The daemon lists nothing while uploads are off, so the view says nothing of a list.
+    expect(container.querySelector("table, ul")).toBeNull();
+    expect(container.textContent).not.toContain("No uploads yet");
     await press('button[aria-label="show uploads.publicUrl in settings"]');
 
     expect(registry.get(optionsFilter)).toBe("uploads.publicUrl");

@@ -22,7 +22,7 @@ import type {
 } from "@iirc/api";
 import type { EditFailure } from "@iirc/frontend/uploads";
 import { editFailureText } from "@iirc/frontend/uploads";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Option } from "effect";
 import type { Types } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
@@ -111,7 +111,8 @@ const asked = (registry: AtomRegistry.AtomRegistry, change: Partial<ListQuery>) 
   const was = registry.get(listQuery);
   const now = { ...was, ...change };
 
-  if (now.search !== was.search || now.kind !== was.kind || now.sort !== was.sort) {
+  // Spaces around a search ask for the same Uploads, so they keep the pages shown.
+  if (now.search.trim() !== was.search.trim() || now.kind !== was.kind || now.sort !== was.sort) {
     registry.set(listQuery, now);
     registry.set(pagesAsked, 1);
   }
@@ -192,13 +193,19 @@ export const readPage = (registry: AtomRegistry.AtomRegistry, request: UploadsQu
     return yield* bounded(registry, client.uploads.list({ query: request }));
   });
 
-/** A page of Uploads, by its request, read while something shows it. */
+/**
+ * A page of Uploads, by its request, kept for as long as the page is open, so going back to
+ * a query shows what it read. Asking again marks every page stale, and only those shown
+ * are read at once; the rest are read when they next show.
+ */
 const pageRead = Atom.family((request: UploadsQuery) =>
-  runtime.atom((get) => {
-    get(readsAsked);
+  runtime
+    .atom((get) => {
+      get(readsAsked);
 
-    return readPage(get.registry, request);
-  })
+      return readPage(get.registry, request);
+    })
+    .pipe(Atom.keepAlive)
 );
 
 /**
@@ -236,7 +243,19 @@ export const listing = Atom.make((get): Listing => {
     if (!AsyncResult.isSuccess(result)) {
       const stopped = AsyncResult.isFailure(result) ? "Failed" : "Loading";
 
-      return page === 0 ? { _tag: stopped } : { _tag: "Listed", more: stopped, uploads };
+      if (page === 0) {
+        return { _tag: stopped };
+      }
+
+      // Read again after a write, a page can begin elsewhere, and is read anew: until it is,
+      // the rows shown before stay, rather than the list shrinking and growing back.
+      const before = Option.getOrUndefined(get.self<Listing>());
+
+      return stopped === "Loading" &&
+        before?._tag === "Listed" &&
+        before.uploads.length > uploads.length
+        ? { ...before, more: "Loading" }
+        : { _tag: "Listed", more: stopped, uploads };
     }
 
     uploads.push(...result.value.uploads);

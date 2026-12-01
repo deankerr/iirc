@@ -45,6 +45,7 @@ declare const styles: {
   readonly thumbnailColumn: string;
   readonly type: string;
   readonly typeColumn: string;
+  readonly uploadedColumn: string;
   readonly view: string;
   readonly when: string;
   readonly whenColumn: string;

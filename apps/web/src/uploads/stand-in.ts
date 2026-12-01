@@ -14,8 +14,11 @@ import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
 
 import { DaemonClient } from "../app/daemon-client.ts";
 
-/** How the stand-in answers a read: as it holds, with a failure, or never. */
-type Answering = "Answers" | "Fails" | "Stalls";
+/**
+ * How the stand-in answers a read: as it holds, with a failure, never, or never for a page
+ * after the first.
+ */
+type Answering = "Answers" | "Fails" | "Stalls" | "StallsMore";
 
 /** What the stand-in Daemon holds, and how it answers. */
 export interface Scene {
@@ -71,7 +74,9 @@ export const standIn = (scene: Scene): StandIn => {
     const id = url.pathname.split("/").at(3);
 
     if (url.pathname === "/api/uploads" && request.method === "GET") {
-      if (listing === "Stalls") {
+      const after = url.searchParams.get("after");
+
+      if (listing === "Stalls" || (listing === "StallsMore" && after !== null)) {
         return Effect.never;
       }
 
@@ -79,13 +84,22 @@ export const standIn = (scene: Scene): StandIn => {
         return answered(request, Response.json(null, { status: 500 }));
       }
 
-      const from = Number(url.searchParams.get("after") ?? "0");
-      const uploads = held.slice(from, from + scene.pageSize);
-      const end = from + scene.pageSize;
+      // As the Daemon's does, a cursor names the last Upload of its page, so a page read
+      // again after a delete can end on another Upload, and the next begin elsewhere.
+      const order = scene.uploads.map((one): string => one.id);
+      const from = after === null ? -1 : order.indexOf(after);
+      const rest = held.filter((one) => order.indexOf(one.id) > from);
+      const uploads = rest.slice(0, scene.pageSize);
+      const last = uploads.at(-1);
 
       return answered(
         request,
-        Response.json(encodePage({ next: end < held.length ? String(end) : null, uploads }))
+        Response.json(
+          encodePage({
+            next: rest.length > scene.pageSize && last !== undefined ? last.id : null,
+            uploads,
+          })
+        )
       );
     }
 

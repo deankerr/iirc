@@ -148,7 +148,7 @@
   gap: var(--space-2);
   min-height: 0;
   padding: var(--space-2) var(--space-3);
-  overflow-y: auto;
+  overflow: auto;
 }
 
 .muted {
@@ -175,6 +175,8 @@
 /* Every column but the name's is as wide as it always is, so no value widens it. */
 .table {
   width: 100%;
+  /* Below this, the name would have no room left, so the table scrolls instead. */
+  min-width: 36ch;
   table-layout: fixed;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
@@ -275,8 +277,8 @@
   color: var(--color-muted);
 }
 
-/* Too narrow for every column: the type goes first, then the expiry, each column whole so
-   no cell moves into another's. */
+/* Too narrow for every column: the type goes first, then the expiry, then when it was
+   uploaded, each column whole so no cell moves into another's. */
 @container (max-width: 80ch) {
   .typeColumn {
     visibility: collapse;
@@ -285,6 +287,12 @@
 
 @container (max-width: 60ch) {
   .expiresColumn {
+    visibility: collapse;
+  }
+}
+
+@container (max-width: 48ch) {
+  .uploadedColumn {
     visibility: collapse;
   }
 }
@@ -400,7 +408,8 @@
 .notes {
   position: fixed;
   right: calc(var(--space-3) + var(--safe-right));
-  bottom: calc(var(--space-3) + var(--safe-bottom));
+  /* Above the composer, so a note never covers its buttons. */
+  bottom: calc(2lh + var(--space-3) + var(--safe-bottom));
   z-index: 20;
   display: flex;
   flex-direction: column;

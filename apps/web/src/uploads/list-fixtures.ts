@@ -103,7 +103,12 @@ export const listFixtures: readonly ListFixture[] = [
   {
     gallery: false,
     name: "uploads off",
-    scene: { ...listing, storage: { unsetOptions: ["storage.s3.bucket", "uploads.publicUrl"] } },
+    // The daemon lists nothing while Uploads are off.
+    scene: {
+      ...listing,
+      storage: { unsetOptions: ["storage.s3.bucket", "uploads.publicUrl"] },
+      uploads: [],
+    },
   },
   {
     gallery: false,
