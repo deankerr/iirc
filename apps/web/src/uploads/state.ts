@@ -1,17 +1,18 @@
 /**
- * The files pending in the composers, as the core folds them, apart from what sends them,
+ * The files pending in the composers, as the model folds them, apart from what sends them,
  * so every change of a draft can carry their anchors along without depending on the
  * sending.
  *
  * @packageDocumentation
  */
 import type { Composers, Place } from "@iirc/frontend/composer";
-import { followed, initialUploading } from "@iirc/frontend/uploading";
-import type { Typing } from "@iirc/frontend/uploading";
 import { Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
 
-/** Every file pending, as the core folds them. */
+import { followed, initialUploading } from "./model.ts";
+import type { Typing } from "./model.ts";
+
+/** Every file pending, as the model folds them. */
 export const uploadingState = Atom.make(initialUploading).pipe(Atom.keepAlive);
 
 /** Where the composer's selection is: its ends, and which way it was made. */
@@ -22,8 +23,8 @@ export interface Selection {
 }
 
 /**
- * Where the composer's selection goes once a link was put in its draft, and how many times
- * one was, so the composer moves it each time this changes, and never as it mounts.
+ * Where the composer's selection goes once a link was put in or taken out of its draft, and
+ * how many times one was, so the composer moves it each time this changes, and never as it mounts.
  */
 export const caretAsked = Atom.make<{ readonly asked: number; readonly selection: Selection }>({
   asked: 0,

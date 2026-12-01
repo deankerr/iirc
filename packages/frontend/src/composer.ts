@@ -1162,15 +1162,23 @@ export const filesTextOf = (state: Composers, timeline: Place): string => {
  * @param state - The composers.
  * @param timeline - The composer's place.
  * @param text - The plain text after.
+ * @param caret - Where the edit ends in the text after, when that is known, which places an
+ *   edit the texts alone could place more than one way, so formatting stays with its text.
  * @returns The composers after.
  */
-export const withFilesText = (state: Composers, timeline: Place, text: string): Composers => {
+export const withFilesText = (
+  state: Composers,
+  timeline: Place,
+  text: string,
+  caret?: number
+): Composers => {
   const { aside } = draftOf(state, timeline);
+  const placed = caret === undefined ? {} : { caret };
 
   return aside === undefined
-    ? reduceComposers(state, { _tag: "Edited", text, timeline })
+    ? reduceComposers(state, { _tag: "Edited", text, timeline, ...placed })
     : withDraft(state, timeline, (draft) => ({
         ...draft,
-        aside: { ...aside, text: merged(aside.text, text, { pending: undefined }) },
+        aside: { ...aside, text: merged(aside.text, text, { ...placed, pending: undefined }) },
       }));
 };

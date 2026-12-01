@@ -40,8 +40,6 @@ import { plainOf } from "@iirc/frontend/formatting";
 import { draftsMetBetween, followFrom, originOf, reduceTimelines } from "@iirc/frontend/timelines";
 import type { Origin, Timelines } from "@iirc/frontend/timelines";
 import { writtenOnDevice } from "@iirc/frontend/ui";
-import { heldBack, reduceUploading } from "@iirc/frontend/uploading";
-import type { Typing } from "@iirc/frontend/uploading";
 import { Effect, Option, Schedule, Semaphore, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
@@ -92,11 +90,13 @@ import {
 } from "../timelines/atoms.ts";
 import { closeTimeline } from "../timelines/closing.ts";
 import { exportTimeline } from "../timelines/export.ts";
+import { heldBack, reduceUploading } from "../uploads/model.ts";
+import type { Typing } from "../uploads/model.ts";
+import { anchorsFollow, uploadingState } from "../uploads/state.ts";
 import { cancelCompletion } from "./completion-state.ts";
 import { composerState, ranState } from "./composer-state.ts";
 import { composerInput } from "./input.ts";
 import { followed } from "./sources.ts";
-import { anchorsFollow, uploadingState } from "./uploading-state.ts";
 
 /** The context commands are judged in, derived from the Timelines and the Sidebar's order. */
 export const commandContext = Atom.make((get) =>

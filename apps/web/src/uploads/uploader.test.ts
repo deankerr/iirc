@@ -11,4 +11,16 @@ describe("what the Daemon's answer to a file sent says", () => {
       failure: { _tag: "OverLimit", before: false, maxSize: 1024 },
     });
   });
+
+  it("reads UploadRefused with the daemon's reason, for the Owner to read", () => {
+    expect(
+      answerOf({
+        body: JSON.stringify({ _tag: "UploadRefused", reason: "The file is empty." }),
+        status: 422,
+      })
+    ).toStrictEqual({
+      _tag: "Failed",
+      failure: { _tag: "Refused", reason: "The file is empty." },
+    });
+  });
 });

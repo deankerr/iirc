@@ -1,16 +1,26 @@
 /**
  * The files pending in a composer, above its line: each with a preview of its own bytes,
  * read in the page, for an image every browser draws, else an icon, its name and size, and
- * how much was sent, with a button that cancels it, or, once it failed, why, with one that
- * dismisses it. Once kept, until the draft is sent, its link, with a button that renames it
- * in place and one that dismisses it, leaving its link in the draft. And the note while
- * Uploads are off, with a way to the options that turn them on, and why a send was held
- * back while any file waits.
+ * how much was sent, as a bar and a percentage, with a button that cancels it, or, once it
+ * failed, why, with one that sends it again where that could help and one that dismisses
+ * it. Once kept, until the draft is sent, its link, with a button that renames it in place
+ * and one that removes it from the Message, taking its link out of the draft. And the note
+ * while Uploads are off, with a way to the options that turn them on, and why a send was
+ * held back while any file waits.
  *
  * @packageDocumentation
  */
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Place } from "@iirc/frontend/composer";
+import { editFailureText, sizeText } from "@iirc/frontend/uploads";
+import { useRef, useState } from "react";
+
+import { composerState } from "../composer/composer-state.ts";
+import { openOptions } from "../options/atoms.ts";
+import { RenameField } from "../options/rename-field.tsx";
+import { aliasesShown } from "../options/ui.ts";
+import { Button, IconButton } from "../ui/button.tsx";
+import { Icon } from "../ui/icon.tsx";
 import {
   failureOf,
   failureText,
@@ -18,21 +28,21 @@ import {
   noteIn,
   offNote,
   pendingIn,
-} from "@iirc/frontend/uploading";
-import type { Pending, Stage } from "@iirc/frontend/uploading";
-import { editFailureText, shownName, sizeText } from "@iirc/frontend/uploads";
-import { useRef, useState } from "react";
+  percentOf,
+  retryable,
+} from "./model.ts";
+import type { Pending, Stage } from "./model.ts";
+import { uploadingState } from "./state.ts";
+import {
+  dismissUploadNote,
+  dropUpload,
+  previews,
+  removeKept,
+  renameKept,
+  retry,
+} from "./uploading.ts";
 
-import { openOptions } from "../options/atoms.ts";
-import { RenameField } from "../options/rename-field.tsx";
-import { aliasesShown } from "../options/ui.ts";
-import { Button, IconButton } from "../ui/button.tsx";
-import { Icon } from "../ui/icon.tsx";
-import { composerState } from "./composer-state.ts";
-import { uploadingState } from "./uploading-state.ts";
-import { dismissUploadNote, dropUpload, previews, renameKept } from "./uploading.ts";
-
-import styles from "./composer.module.css";
+import styles from "./pending-uploads.module.css";
 
 /**
  * A file's preview, or an icon.
@@ -56,7 +66,7 @@ const Thumbnail = ({ fileKey }: { readonly fileKey: string }) => {
 
 /**
  * One file kept, until its draft is sent: its name and size, and its link, or why a rename
- * failed, with a button that renames it in place, and one that dismisses it.
+ * failed, with a button that renames it in place, and one that removes it from the Message.
  * @param props - The file, and its stage.
  * @returns Its row.
  */
@@ -67,11 +77,11 @@ const KeptRow = ({
   readonly file: Pending;
   readonly stage: Extract<Stage, { readonly _tag: "Kept" }>;
 }) => {
-  const drop = useAtomSet(dropUpload);
+  const remove = useAtomSet(removeKept);
   const rename = useAtomSet(renameKept);
   const [renaming, setRenaming] = useState(false);
   const row = useRef<HTMLLIElement>(null);
-  const name = shownName(stage.upload);
+  const { name } = stage.upload;
 
   return (
     <li className={styles.upload} ref={row}>
@@ -98,7 +108,7 @@ const KeptRow = ({
           </span>
         )}
         {stage.failure === undefined ? (
-          <span className={styles.link}>{stage.link}</span>
+          <span className={styles.link}>{stage.upload.link}</span>
         ) : (
           <span className={styles.failure} role="alert">
             {editFailureText(stage.failure, name, "Rename")}
@@ -107,7 +117,7 @@ const KeptRow = ({
       </span>
       <span className={styles.actions}>
         <Button
-          aria-label={`Rename ${name}`}
+          aria-label={`rename ${name}`}
           data-rename
           isDisabled={renaming}
           isPending={stage.renaming}
@@ -119,16 +129,41 @@ const KeptRow = ({
         >
           rename
         </Button>
-        <IconButton
-          icon="close"
-          label={`Dismiss ${name} but keep its link`}
+        <Button
+          aria-label={`remove ${name}`}
           onPress={() => {
-            drop(file.key);
+            remove(file.key);
           }}
           size="small"
-        />
+          variant="quiet"
+        >
+          remove
+        </Button>
       </span>
     </li>
+  );
+};
+
+/**
+ * How much of a file was sent: a bar, and the whole percentage once the browser said.
+ * @param props - The file.
+ * @returns The bar.
+ */
+const Sent = ({ file }: { readonly file: Pending }) => {
+  // A file still checking whether Uploads are on shows as one sent nothing yet.
+  const progress = file.stage._tag === "Sending" ? file.stage.progress : undefined;
+  const percent = percentOf(progress);
+
+  return (
+    <span className={styles.sent}>
+      <progress
+        aria-label={`uploading ${file.name}`}
+        className={styles.progress}
+        max={progress?.total}
+        value={progress?.loaded}
+      />
+      {percent === undefined ? null : <span className={styles.percent}>{percent}%</span>}
+    </span>
   );
 };
 
@@ -139,9 +174,9 @@ const KeptRow = ({
  */
 const Row = ({ file }: { readonly file: Pending }) => {
   const drop = useAtomSet(dropUpload);
-  const failure = failureText({ ...file, failure: failureOf(file) });
-  // A file still checking whether Uploads are on shows as one sent nothing yet.
-  const progress = file.stage._tag === "Sending" ? file.stage.progress : undefined;
+  const again = useAtomSet(retry);
+  const failure = failureOf(file);
+  const said = failureText({ ...file, failure });
 
   if (file.stage._tag === "Kept") {
     return <KeptRow file={file} stage={file.stage} />;
@@ -154,29 +189,36 @@ const Row = ({ file }: { readonly file: Pending }) => {
         <span className={styles.name}>
           <bdi>{file.name}</bdi> · {sizeText(file.size)}
         </span>
-        {failure === undefined ? (
-          <progress
-            aria-label={`Uploading ${file.name}`}
-            className={styles.progress}
-            max={progress?.total}
-            value={progress?.loaded}
-          />
+        {said === undefined ? (
+          <Sent file={file} />
         ) : (
           <span className={styles.failure} role="alert">
-            {failure}
+            {said}
           </span>
         )}
       </span>
-      <IconButton
-        icon="close"
-        label={
-          failure === undefined ? `Cancel upload of ${file.name}` : `Dismiss upload of ${file.name}`
-        }
-        onPress={() => {
-          drop(file.key);
-        }}
-        size="small"
-      />
+      <span className={styles.actions}>
+        {failure !== undefined && retryable(failure) ? (
+          <Button
+            aria-label={`retry ${file.name}`}
+            onPress={() => {
+              again(file.key);
+            }}
+            size="small"
+            variant="quiet"
+          >
+            retry
+          </Button>
+        ) : null}
+        <IconButton
+          icon="close"
+          label={failure === undefined ? `cancel upload of ${file.name}` : `dismiss ${file.name}`}
+          onPress={() => {
+            drop(file.key);
+          }}
+          size="small"
+        />
+      </span>
     </li>
   );
 };
@@ -202,7 +244,7 @@ export const PendingUploads = ({ place }: { readonly place: Place }) => {
     <>
       {held === undefined ? null : (
         <div className={`${styles.notice} ${styles.failure}`} role="alert">
-          <p>{held}</p>
+          <p className={styles.note}>{held}</p>
           <IconButton
             icon="close"
             label="dismiss note"
@@ -235,7 +277,7 @@ export const PendingUploads = ({ place }: { readonly place: Place }) => {
         </div>
       )}
       {files.length === 0 ? null : (
-        <ul aria-label="Uploads" className={styles.uploads}>
+        <ul aria-label="uploads" className={styles.uploads}>
           {files.map((file) => (
             <Row file={file} key={file.key} />
           ))}

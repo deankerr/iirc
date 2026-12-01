@@ -1,7 +1,5 @@
 // The class names in composer.module.css, which CSS Modules exports.
 declare const styles: {
-  readonly about: string;
-  readonly actions: string;
   readonly answering: string;
   readonly away: string;
   readonly backdrop: string;
@@ -14,34 +12,25 @@ declare const styles: {
   readonly dropping: string;
   readonly failure: string;
   readonly field: string;
-  readonly fileIcon: string;
   readonly files: string;
   readonly formats: string;
   readonly hint: string;
-  readonly image: string;
   readonly inked: string;
   readonly input: string;
   readonly keys: string;
   readonly line: string;
-  readonly link: string;
   readonly list: string;
-  readonly name: string;
-  readonly note: string;
   readonly notice: string;
   readonly option: string;
   readonly pane: string;
   readonly pending: string;
-  readonly progress: string;
   readonly prompt: string;
   readonly quote: string;
   readonly row: string;
   readonly rowName: string;
   readonly status: string;
   readonly swatch: string;
-  readonly thumbnail: string;
   readonly toggle: string;
-  readonly upload: string;
-  readonly uploads: string;
   readonly usage: string;
   readonly whole: string;
 };

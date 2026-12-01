@@ -21,7 +21,6 @@ import type { Completed, CompletionEvent, List } from "@iirc/frontend/completion
 import type { Place } from "@iirc/frontend/composer";
 import { draftOf, reduceComposers } from "@iirc/frontend/composer";
 import { plainOf } from "@iirc/frontend/formatting";
-import type { Typing } from "@iirc/frontend/uploading";
 import { Clock, Duration, Effect, FiberMap, Stream } from "effect";
 import { Atom } from "effect/reactivity";
 import type { AtomRegistry } from "effect/reactivity";
@@ -31,6 +30,7 @@ import { runtime } from "../app/runtime.ts";
 import { signedOut } from "../options/atoms.ts";
 import { signedIn } from "../sign-in/atoms.ts";
 import { sidebarNetworks, timelinesState, Waits } from "../timelines/atoms.ts";
+import type { Typing } from "../uploads/model.ts";
 import { draft, edited, placeOf, setComposers } from "./atoms.ts";
 import { chantypesState } from "./chantypes-state.ts";
 import { completionState } from "./completion-state.ts";

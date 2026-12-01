@@ -107,7 +107,7 @@ const failed = (failure: EditFailure): Effect.Effect<Edited> =>
  * @param edit - What was asked.
  * @returns What it came to.
  */
-export const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit: Edit) =>
+const sendEdit = (registry: AtomRegistry.AtomRegistry, id: UploadId, edit: Edit) =>
   Effect.gen(function* () {
     const client = yield* DaemonClient;
 

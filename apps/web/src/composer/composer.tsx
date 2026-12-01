@@ -61,6 +61,9 @@ import { draftInFaces } from "../theme/fonts.ts";
 import { closeDraft, openTimeline, sidebarNetworks } from "../timelines/atoms.ts";
 import { Nick } from "../timelines/line.tsx";
 import { Button, IconButton } from "../ui/button.tsx";
+import { PendingUploads } from "../uploads/pending-uploads.tsx";
+import { caretAsked } from "../uploads/state.ts";
+import { addFiles } from "../uploads/uploading.ts";
 import {
   commandContext,
   composerFocus,
@@ -81,9 +84,6 @@ import {
 import { completionState } from "./completion-state.ts";
 import { completionShown, escapeCompletion, moved, pick, tab, typed } from "./completion.ts";
 import { composerPreview } from "./composer-state.ts";
-import { PendingUploads } from "./pending-uploads.tsx";
-import { caretAsked } from "./uploading-state.ts";
-import { addFiles } from "./uploading.ts";
 
 import styles from "./composer.module.css";
 import draftStyles from "./draft.module.css";

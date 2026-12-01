@@ -1,26 +1,26 @@
 /**
- * Uploading from the composer: the files the Owner pasted, dropped, picked, or photographed,
+ * Uploading from the Composer: the files the Owner pasted, dropped, picked, or photographed,
  * each pending until the Daemon answers, and where its link goes in the draft. Each has an
  * anchor, the place in the draft where the caret was when it was added, which follows the
  * draft as it is edited, so the link goes in where the Owner meant it whatever they type
  * meanwhile. The link is only text in the draft, said when the Owner sends it. A file kept
- * stays listed under its composer until its draft is sent, or it is dismissed, so it can be
- * renamed first, which puts its new link in the draft in place of the old.
+ * stays listed under its Composer until its draft is sent, or it is removed from the
+ * Message, which takes its link out of the draft, so it can be renamed first, which puts its
+ * new link in the draft in place of the old. A file that failed where trying again could
+ * help is sent again from where it was added.
  *
- * The runtime names each file with a key, since the core makes no randomness, sends it,
- * and folds back what became of it.
+ * Everything here is plain data and pure. What names each file with a key, sends it, and
+ * folds back what became of it is `uploading.ts`.
  *
  * @packageDocumentation
  */
-import type { UploadsStatus } from "@iirc/api";
-import type { Aliases } from "@iirc/api/ui";
-
-import { typesCredential } from "./commands.ts";
-import { draftOf, filesTextOf, linesOf, withFilesText } from "./composer.ts";
-import type { Composers, Place } from "./composer.ts";
-import { plainOf } from "./formatting.ts";
-import { sizeText } from "./uploads.ts";
-import type { EditFailure, Upload } from "./uploads.ts";
+import type { Aliases, Upload, UploadsStatus } from "@iirc/api";
+import { typesCredential } from "@iirc/frontend/commands";
+import { draftOf, filesTextOf, linesOf, withFilesText } from "@iirc/frontend/composer";
+import type { Composers, Place } from "@iirc/frontend/composer";
+import { plainOf } from "@iirc/frontend/formatting";
+import { sizeText } from "@iirc/frontend/uploads";
+import { Duration } from "effect";
 
 /** A file the Owner added, as the runtime names and reads it. */
 export interface AddedFile {
@@ -38,20 +38,65 @@ export interface AddedFile {
  *
  * - `OverLimit`: it is larger than `maxSize`, refused before it was sent when `before`, or
  *   by the Daemon as it read it.
- * - `StoreFull`: keeping it would take Uploads past `maxTotal`, in bytes, which they may
- *   hold in all, so nothing was kept.
- * - `StoreUnavailable`: the store that keeps Uploads could not be reached.
- * - `JournalFailed`: the Daemon could not write its Journal.
+ * - `Refused`: the Daemon will not host it, for the `reason` it gave, in words for the Owner.
+ * - `StoreUnavailable`: the storage that keeps Uploads could not be reached.
  * - `NoAnswer`: the Daemon did not answer, `sent` once the file was being sent, so whether
  *   it was kept is unknown, or before, as whether Uploads were on was asked.
+ * - `Stalled`: nothing more of it was sent, and no answer came, for {@link stallWindow},
+ *   so its upload was stopped.
  * - `Unexpected`: the Daemon answered in a way the Frontend could not read.
  */
 export type UploadFailure =
   | { readonly _tag: "OverLimit"; readonly maxSize: number; readonly before: boolean }
-  | { readonly _tag: "StoreFull"; readonly maxTotal: number }
+  | { readonly _tag: "Refused"; readonly reason: string }
   | { readonly _tag: "StoreUnavailable" }
-  | { readonly _tag: "JournalFailed" }
   | { readonly _tag: "NoAnswer"; readonly sent: boolean }
+  | { readonly _tag: "Stalled" }
+  | { readonly _tag: "Unexpected" };
+
+/**
+ * How long an upload may go with no more of it sent and no answer before it is stopped. A
+ * browser says how much was sent at least every 50 milliseconds while bytes move, however
+ * slowly, so this is far past any upload still moving. A connection dropped as a phone
+ * changes network often gives no error at all, and the request would otherwise wait for
+ * minutes. Once the last byte is sent the Daemon must answer within it too, which its image
+ * steps do well inside.
+ */
+export const stallWindow = Duration.seconds(30);
+
+/**
+ * Whether sending a file again could go otherwise: not for one over the limit, which is
+ * over it again, nor one the Daemon refused, which it refuses again.
+ * @param failure - Why it was not kept.
+ * @returns Whether to offer to try again.
+ */
+export const retryable = (failure: UploadFailure): boolean => {
+  switch (failure._tag) {
+    case "OverLimit":
+    case "Refused": {
+      return false;
+    }
+
+    case "StoreUnavailable":
+    case "NoAnswer":
+    case "Stalled":
+    case "Unexpected": {
+      return true;
+    }
+
+    default: {
+      return failure satisfies never;
+    }
+  }
+};
+
+/**
+ * Why a rename of a file kept did not go as asked, or might not have: the Daemon no longer
+ * has the Upload, did not answer, or answered in a way the Frontend could not read.
+ */
+export type RenameFailure =
+  | { readonly _tag: "UnknownUpload" }
+  | { readonly _tag: "NoAnswer" }
   | { readonly _tag: "Unexpected" };
 
 /**
@@ -60,10 +105,11 @@ export type UploadFailure =
  * - `Checking`: whether Uploads are on is being asked, before anything is sent.
  * - `Sending`: it is being sent, with how much of it was, of how much, as the browser last
  *   said, if it has.
- * - `Failed`: it was not kept, or might not have been, and is shown until dismissed.
- * - `Kept`: it was kept as `upload`, as last answered, and `link` went into the draft, while
+ * - `Failed`: it was not kept, or might not have been, and is shown until dismissed or
+ *   sent again.
+ * - `Kept`: it was kept as `upload`, as last answered, whose link went into the draft, while
  *   a rename is `renaming`, and why the last one failed, if it did. It is shown until its
- *   draft is sent or it is dismissed.
+ *   draft is sent or it is removed from the Message.
  */
 export type Stage =
   | { readonly _tag: "Checking" }
@@ -74,10 +120,11 @@ export type Stage =
   | { readonly _tag: "Failed"; readonly failure: UploadFailure }
   | {
       readonly _tag: "Kept";
+      /** Which sides of its link a space was put on as it went into the draft. */
+      readonly spaces: Spaces;
       readonly upload: Upload;
-      readonly link: string;
       readonly renaming: boolean;
-      readonly failure: EditFailure | undefined;
+      readonly failure: RenameFailure | undefined;
     };
 
 /** A file pending in a composer, from the moment it was added until it is let go of. */
@@ -122,6 +169,8 @@ export type Readiness = UploadsStatus | { readonly _tag: "NoAnswer" };
  * - `Failed`: a file was not kept, or might not have been.
  * - `Off`: the Daemon said Uploads are off as a file was sent, so it was not kept.
  * - `Dropped`: a file was cancelled, or its failure dismissed.
+ * - `Retried`: a file that failed where trying again could help is checked and sent again,
+ *   from where it was added.
  * - `HeldBack`: the Owner tried to send a draft while a file added to it was uploading, and
  *   it was not sent. The composer says why for as long as a file added to it waits.
  * - `NoteDismissed`: the note under a composer was dismissed, and what it says of a draft
@@ -147,10 +196,11 @@ export type UploadingEvent =
   | { readonly _tag: "Failed"; readonly key: string; readonly failure: UploadFailure }
   | { readonly _tag: "Off"; readonly key: string; readonly missing: readonly string[] }
   | { readonly _tag: "Dropped"; readonly key: string }
+  | { readonly _tag: "Retried"; readonly key: string }
   | { readonly _tag: "HeldBack"; readonly place: Place }
   | { readonly _tag: "NoteDismissed"; readonly place: Place }
   | { readonly _tag: "Renaming"; readonly key: string }
-  | { readonly _tag: "RenameFailed"; readonly key: string; readonly failure: EditFailure }
+  | { readonly _tag: "RenameFailed"; readonly key: string; readonly failure: RenameFailure }
   | { readonly _tag: "Sent"; readonly place: Place };
 
 /**
@@ -365,6 +415,14 @@ const folded = (state: Uploading, event: UploadingEvent): Uploading => {
       return without(state, event.key);
     }
 
+    case "Retried": {
+      return changed(state, event.key, (one) =>
+        one.stage._tag === "Failed" && retryable(one.stage.failure)
+          ? { ...one, stage: { _tag: "Checking" } }
+          : one
+      );
+    }
+
     case "HeldBack": {
       return { ...state, held: new Set(state.held).add(event.place) };
     }
@@ -423,7 +481,7 @@ export const reduceUploading = (state: Uploading, event: UploadingEvent): Upload
  * One edit of a draft's text: what lay from `start` to `oldEnd` before lies from `start` to
  * `newEnd` after, and the rest is as it was.
  */
-export interface Edit {
+interface Edit {
   readonly start: number;
   readonly oldEnd: number;
   readonly newEnd: number;
@@ -478,7 +536,7 @@ const diffed = (before: string, after: string): Edit => {
  * @param typing - Where the Owner's selection was, if they typed it.
  * @returns The edit.
  */
-export const editOf = (before: string, after: string, typing?: Typing): Edit => {
+const editOf = (before: string, after: string, typing?: Typing): Edit => {
   if (typing !== undefined) {
     const start = Math.min(typing.from, typing.caret);
     const newEnd = typing.caret;
@@ -603,6 +661,14 @@ export interface Insertion {
   readonly at: number;
   /** How much went in: the link and a space either side it needs. */
   readonly length: number;
+  /** Which sides of the link a space was put on. */
+  readonly spaces: Spaces;
+}
+
+/** Which sides of a link `insertLink` put a space on, so removing it takes only those. */
+interface Spaces {
+  readonly before: boolean;
+  readonly after: boolean;
 }
 
 const spaced = (character: string | undefined) => character !== undefined && !/\s/u.test(character);
@@ -621,7 +687,12 @@ export const insertLink = (text: string, anchor: number, link: string): Insertio
   const after = spaced(text[at]) ? " " : "";
   const put = `${before}${link}${after}`;
 
-  return { at, length: put.length, text: `${text.slice(0, at)}${put}${text.slice(at)}` };
+  return {
+    at,
+    length: put.length,
+    spaces: { after: after !== "", before: before !== "" },
+    text: `${text.slice(0, at)}${put}${text.slice(at)}`,
+  };
 };
 
 /**
@@ -646,8 +717,7 @@ export interface Kept {
  * A file was kept, and the Daemon gave its Upload: it stays listed, kept, and its link goes
  * into its draft at its anchor. Every other anchor after it moves on past the link, and
  * one at the same place too when it was added later, so files added at one caret land in
- * the order added, whatever order they finish in. With no link, as when no public URL is
- * set, nothing goes in, the file is let go of, and the composer notes that Uploads are off.
+ * the order added, whatever order they finish in.
  * @param state - What is pending.
  * @param composers - The composers.
  * @param key - The file's key.
@@ -668,14 +738,6 @@ export const uploaded = (
     return { composers, inserted: undefined, state };
   }
 
-  if (link === null) {
-    return {
-      composers,
-      inserted: undefined,
-      state: settled(withNote(without(state, key), file.place, ["uploads.publicUrl"])),
-    };
-  }
-
   const { place } = file;
   const insertion = insertLink(plainOf(filesTextOf(composers, place)), file.anchor, link);
 
@@ -684,7 +746,13 @@ export const uploaded = (
       return {
         ...one,
         anchor: insertion.at,
-        stage: { _tag: "Kept", failure: undefined, link, renaming: false, upload },
+        stage: {
+          _tag: "Kept",
+          failure: undefined,
+          renaming: false,
+          spaces: insertion.spaces,
+          upload,
+        },
       };
     }
 
@@ -766,8 +834,7 @@ export interface Renamed {
  * A file kept was renamed, and the Daemon gave its Upload as it is now: it is held as that,
  * and its new link goes into its draft in place of its old, wherever the old now stands,
  * however the Owner edited around it. Every other anchor there follows, by `relinkedAt`.
- * Where the Owner edited the old link away, or no public URL gives a new one, the draft
- * stays as it is.
+ * Where the Owner edited the old link away, the draft stays as it is.
  * @param state - What is pending.
  * @param composers - The composers.
  * @param key - The file's key.
@@ -787,14 +854,14 @@ export const renamed = (
   }
 
   const { place, stage } = file;
-  const was = stage.link;
-  const now = upload.link ?? was;
+  const was = stage.upload.link;
+  const now = upload.link;
   const text = plainOf(filesTextOf(composers, place));
   const starts = now === was ? [] : placesOf(text, was);
 
   const held = changed(state, key, (one) => ({
     ...one,
-    stage: { ...stage, link: now, renaming: false, upload },
+    stage: { ...stage, renaming: false, upload },
   }));
 
   if (starts.length === 0) {
@@ -814,6 +881,200 @@ export const renamed = (
     },
   };
 };
+
+/** A stretch of a draft's text taken out: from `start` up to `end`. */
+export interface Cut {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Where a place in a draft goes once stretches were taken out of it, the stretches in order
+ * and apart: back by the length of each wholly before it, and to where one began when it
+ * was within it.
+ * @param at - Where it was.
+ * @param cuts - What was taken out.
+ * @returns Where it goes.
+ */
+export const cutAt = (at: number, cuts: readonly Cut[]): number => {
+  let moved = 0;
+
+  for (const { end, start } of cuts) {
+    if (at >= end) {
+      moved += end - start;
+    } else {
+      return (at > start ? start : at) - moved;
+    }
+  }
+
+  return at - moved;
+};
+
+/**
+ * What taking a link out of a text at one place takes: the link, and each space `insertLink`
+ * put beside it, where that space is still there, so the text reads as it did before the
+ * link went in, and a space the Owner typed stays. A space that is all that would keep a
+ * neighbouring link from running into the text on the other side stays, and that link
+ * takes it over as one put beside it.
+ * @param text - The text.
+ * @param at - Where the link begins.
+ * @param link - The link.
+ * @param spaces - Which sides of it a space was put on.
+ * @param neighbours - Every other link that may stand beside it.
+ * @returns What to take out, and the link that now owns the space on each side, if one does.
+ */
+const cutOf = (
+  text: string,
+  at: number,
+  link: string,
+  spaces: Spaces,
+  neighbours: readonly string[]
+) => {
+  const end = at + link.length;
+  const ahead = neighbours.find((other) => text.slice(0, at - 1).endsWith(other));
+  const behind = neighbours.find((other) => text.startsWith(other, end + 1));
+  const putBefore = spaces.before && text[at - 1] === " ";
+  const putAfter = spaces.after && text[end] === " ";
+  let start = putBefore ? at - 1 : at;
+  let to = putAfter ? end + 1 : end;
+  let before: string | undefined;
+  let after: string | undefined;
+
+  if (putBefore && ahead !== undefined && spaced(text[to])) {
+    start = at;
+    before = ahead;
+  }
+
+  if (putAfter && behind !== undefined && spaced(text[start - 1])) {
+    to = end;
+    after = behind;
+  }
+
+  return { after, before, cut: { end: to, start } };
+};
+
+/**
+ * A draft with a stretch taken out of its text, placed by where the caret is after it, so
+ * the formatting of the text around it stays with that text, even where that text repeats
+ * what was taken out.
+ * @param composers - The composers.
+ * @param place - The draft's place.
+ * @param text - Its plain text.
+ * @param cut - What to take out.
+ * @returns The composers after.
+ */
+const cutFrom = (composers: Composers, place: Place, text: string, { end, start }: Cut) =>
+  withFilesText(composers, place, `${text.slice(0, start)}${text.slice(end)}`, start);
+
+/**
+ * A file kept that takes over a space a link removed beside it had put there: the one after
+ * the link ahead of it, or the one before the link behind it.
+ * @param file - The file.
+ * @param ahead - The link whose space after the removed one now stands, if any.
+ * @param behind - The link whose space before the removed one now stands, if any.
+ * @returns The file, owning the space if it is that link's.
+ */
+const handedOver = (
+  file: Pending,
+  ahead: string | undefined,
+  behind: string | undefined
+): Pending => {
+  if (file.stage._tag !== "Kept") {
+    return file;
+  }
+
+  const { link } = file.stage.upload;
+
+  const spaces = {
+    after: file.stage.spaces.after || link === ahead,
+    before: file.stage.spaces.before || link === behind,
+  };
+
+  return { ...file, stage: { ...file.stage, spaces } };
+};
+
+/** What removing a file kept from its Message came to: the composers and what is pending, and what was cut. */
+export interface Removed {
+  readonly state: Uploading;
+  readonly composers: Composers;
+  /** What was taken out of which composer, or none when its link was not there, or the draft is set aside, which has no caret. */
+  readonly cut: { readonly cuts: readonly Cut[]; readonly place: Place } | undefined;
+}
+
+/**
+ * A file kept was removed from its Message: the link it put into its draft is taken out,
+ * where it stands nearest the file's anchor, with each space put beside it, and the file is
+ * let go of. A copy of the link the Owner made stays, as their own text. Every other anchor
+ * there follows, by `cutAt`. The Upload itself is untouched, so its link still opens. Where
+ * the Owner edited the link away already, the draft stays as it is.
+ * @param state - What is pending.
+ * @param composers - The composers.
+ * @param key - The file's key.
+ * @returns What it came to.
+ */
+export const removed = (state: Uploading, composers: Composers, key: string): Removed => {
+  const file = state.pending.find((one) => one.key === key);
+
+  if (file?.stage._tag !== "Kept") {
+    return { composers, cut: undefined, state };
+  }
+
+  const { anchor, place } = file;
+  const { link } = file.stage.upload;
+  const text = plainOf(filesTextOf(composers, place));
+  const left = without(state, key);
+
+  let at: number | undefined;
+
+  // The copy nearest its anchor is the one it put in; any other the Owner made.
+  for (const one of placesOf(text, link)) {
+    if (at === undefined || Math.abs(one - anchor) < Math.abs(at - anchor)) {
+      at = one;
+    }
+  }
+
+  if (at === undefined) {
+    return { composers, cut: undefined, state: left };
+  }
+
+  // A copy of its own link stands beside it as any other link does.
+  const neighbours = [
+    link,
+    ...state.pending.flatMap((one) =>
+      one.key !== key && one.place === place && one.stage._tag === "Kept"
+        ? [one.stage.upload.link]
+        : []
+    ),
+  ];
+
+  const { after, before, cut } = cutOf(text, at, link, file.stage.spaces, neighbours);
+
+  return {
+    composers: cutFrom(composers, place, text, cut),
+    cut: draftOf(composers, place).aside === undefined ? { cuts: [cut], place } : undefined,
+    state: {
+      ...left,
+      pending: left.pending.map((one) =>
+        one.place === place
+          ? handedOver({ ...one, anchor: cutAt(one.anchor, [cut]) }, before, after)
+          : one
+      ),
+    },
+  };
+};
+
+/**
+ * How much of a file was sent, as a whole percentage, rounded down so it says 100 only once
+ * all of it was, or none before the browser said.
+ * @param progress - How much was sent, of how much.
+ * @returns The percentage, or none.
+ */
+export const percentOf = (
+  progress: { readonly loaded: number; readonly total: number } | undefined
+): number | undefined =>
+  progress === undefined || progress.total <= 0
+    ? undefined
+    : Math.min(100, Math.max(0, Math.floor((progress.loaded / progress.total) * 100)));
 
 /**
  * Names in a list, as a sentence does: `a`, `a and b`, or `a, b, and c`.
@@ -912,16 +1173,16 @@ export const failureText = (
         : `${name} is over the ${sizeText(failure.maxSize)} limit, so it was not kept.`;
     }
 
-    case "StoreFull": {
-      return `Storage is full: uploads can total ${sizeText(failure.maxTotal)}, so ${name} was not kept.`;
+    case "Refused": {
+      return `${name} was not kept. ${failure.reason}`;
     }
 
     case "StoreUnavailable": {
       return `The storage that keeps uploads could not be reached, so ${name} was not kept.`;
     }
 
-    case "JournalFailed": {
-      return `The daemon could not write its history, so ${name} was not kept.`;
+    case "Stalled": {
+      return `Nothing more of ${name} was sent for ${Duration.toSeconds(stallWindow)} seconds, so its upload was stopped.`;
     }
 
     case "NoAnswer": {
