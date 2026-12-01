@@ -1,9 +1,10 @@
-/* The development page: each state under its name, as wide as a composer on a desktop. */
+/* The development page: each state under its name, a composer's as wide as one on a desktop
+   and the view's as wide as a Pane beside the sidebar. */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 48em;
+  max-width: 80em;
   min-height: 100vh;
   margin: 0 auto;
   padding: var(--space-3);
@@ -26,7 +27,16 @@
 
 /* Drawn on the composer's surface, as it is above its line. */
 .composer {
+  max-width: 48em;
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* A Pane's box, as tall as one on a laptop's screen, which the view fills. */
+.pane {
+  height: 28em;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-background);
   color: var(--color-text);
 }
