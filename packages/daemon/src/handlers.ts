@@ -1494,6 +1494,14 @@ export const LinksHandlers = links.pipe(
   Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
 );
 
+/**
+ * The uploads group, with the key and sign-in check and request validation, needing the
+ * uploads service, the keys, and the sign-ins.
+ */
+export const UploadsHandlers = uploads.pipe(
+  Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
+);
+
 // A body over the limit is refused unread, and Bun's graceful stop waits for a client
 // still sending one, so the 413 closes its Connection rather than hold up the Daemon's
 // shutdown. The limit's error reaches here as a defect. An upload answered with an error may
