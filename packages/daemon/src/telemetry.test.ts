@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Journal } from "@iirc/runtime/journal";
 import { makeMemoryJournal } from "@iirc/runtime/testing";
-import { Deferred, Effect, Layer, Logger, Queue, Stream } from "effect";
+import { Effect, Latch, Layer, Logger, Queue, Schema, Stream } from "effect";
 import type { Scope } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -18,17 +18,26 @@ interface Sent {
   readonly spans: readonly string[];
 }
 
+/** The part of an OTLP/JSON body of traces that names its spans. */
+const TracesBody = Schema.fromJsonString(
+  Schema.Struct({
+    resourceSpans: Schema.Array(
+      Schema.Struct({
+        scopeSpans: Schema.Array(
+          Schema.Struct({ spans: Schema.Array(Schema.Struct({ name: Schema.String })) })
+        ),
+      })
+    ),
+  })
+);
+
 /**
  * The names of the spans an OTLP/JSON body holds.
  * @param body - The body.
  * @returns The names.
  */
 const spanNames = (body: string): readonly string[] =>
-  (
-    JSON.parse(body) as {
-      resourceSpans: { scopeSpans: { spans: { name: string }[] }[] }[];
-    }
-  ).resourceSpans.flatMap(({ scopeSpans }) =>
+  Schema.decodeSync(TracesBody)(body).resourceSpans.flatMap(({ scopeSpans }) =>
     scopeSpans.flatMap(({ spans }) => spans.map(({ name }) => name))
   );
 
@@ -157,15 +166,13 @@ describe("exporting traces", () => {
   it.effect("loses no span made while the collector before is still being sent to", () =>
     Effect.gen(function* () {
       const sent = yield* Queue.unbounded<Sent>();
-      const answered = yield* Deferred.make<void>();
+      const answered = yield* Latch.make();
       const before = "http://before.test:4318";
       const after = "http://after.test:4318";
 
       const both = yield* inDaemon(
         // The collector before answers only when let.
-        collectors(sent, (url) =>
-          url.startsWith(before) ? Deferred.await(answered) : Effect.void
-        ),
+        collectors(sent, (url) => (url.startsWith(before) ? answered.await : Effect.void)),
         Effect.gen(function* () {
           yield* setEndpoint(before);
           yield* exporting(before);
@@ -174,7 +181,7 @@ describe("exporting traces", () => {
           yield* setEndpoint(after);
           yield* exporting(after);
           yield* span("while the one before sends");
-          yield* Deferred.succeed(answered, undefined);
+          yield* answered.open;
 
           yield* setEndpoint(undefined);
 
