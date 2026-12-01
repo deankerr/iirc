@@ -269,6 +269,11 @@ export const OwnerOptions = Schema.Struct({
       description: "The secret that holds the bucket's secret access key.",
     })
   ),
+  "storage.type": Schema.Literals(["disk", "s3"]).annotate({
+    default: "disk",
+    description:
+      "Where uploads are kept: disk, under the daemon's data directory, or s3, in the bucket the storage.s3 options name. Switching leaves files already uploaded where they are, and their links stop working. The default is disk.",
+  }),
   "telemetry.otlp.endpoint": Schema.optionalKey(
     HttpUrl.annotate({
       description:

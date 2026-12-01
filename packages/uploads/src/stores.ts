@@ -7,12 +7,13 @@
 import { Effect, FileSystem, Layer, Path, Ref, Stream } from "effect";
 
 import { diskStore } from "./disk.ts";
+import { s3Store } from "./s3.ts";
 import { UploadSettings } from "./settings.ts";
 import { StoreUnavailable, UploadStore } from "./store.ts";
 
 /**
  * The upload store named by the settings in force at each call: the disk adapter at its
- * directory, or none while Uploads are off. Each call is a span, `uploads.store.put`,
+ * directory, the S3 adapter over its bucket, or none while Uploads are off. Each call is a span, `uploads.store.put`,
  * `uploads.store.read` or `uploads.store.delete`, naming the store and the key.
  */
 export const layerStore: Layer.Layer<
@@ -34,7 +35,7 @@ export const layerStore: Layer.Layer<
 
         return now.store._tag === "Disk"
           ? Effect.succeed({ name: "disk", store: diskStore(fs, path, now.store.directory) })
-          : Effect.fail(new StoreUnavailable({ reason: "Storage on S3 is not available yet." }));
+          : Effect.succeed({ name: "s3", store: s3Store(now.store) });
       })
     );
 
