@@ -274,6 +274,16 @@ const coreFence: OxlintOverride[] = [
       )
     ),
   })),
+  ...layer(["packages/uploads/src/contract.ts"], (production) => ({
+    "no-restricted-imports": imports(
+      production,
+      adapters,
+      ours(
+        ["@iirc/client"],
+        "The uploads contract is Schemas alone, which a browser loads: it imports nothing of ours but `@iirc/client`'s ids."
+      )
+    ),
+  })),
   ...layer(["packages/runtime/src/**"], (production) => ({
     "no-restricted-globals": globals(throughPorts),
     "no-restricted-imports": imports(production, adapters, toClient(production)),
