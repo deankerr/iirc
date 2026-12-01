@@ -60,83 +60,97 @@ export const s3Store = (bucket: BucketSettings): UploadStore["Service"] => {
     // in this Effect's own scope, one chunk each time Bun reads, so an interrupted put errors
     // the body, waits for the write to settle, and only then interrupts the pull and closes
     // the stream. Once Bun has read the stream's end, erroring the body no longer stops the
-    // write, so a write that completes all the same is deleted, and the key holds nothing.
+    // write. So a put that ends interrupted, even while its stream is closing after the write
+    // completed, deletes what it wrote, and the key holds nothing.
     put: <E>(key: string, bytes: Stream.Stream<Uint8Array, E>) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const failed = yield* Ref.make(Option.none<Cause.Cause<E>>());
+      Effect.gen(function* () {
+        const written = yield* Ref.make(false);
 
-          // Finalizers run last first: a pull in flight is interrupted, then the stream closes.
-          const pull = yield* Stream.toPull(
-            bytes.pipe(Stream.tapCause((cause) => Ref.set(failed, Option.some(cause))))
-          );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const failed = yield* Ref.make(Option.none<Cause.Cause<E>>());
 
-          const run = yield* FiberSet.makeRuntimePromise();
-
-          const next = pull.pipe(
-            Effect.asSome,
-            Pull.catchDone(() => Effect.succeedNone)
-          );
-
-          // A rejected `pull` errors the body, so a failing stream fails the write.
-          const body = yield* Effect.sync(() => {
-            let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-
-            const stream = new ReadableStream<Uint8Array>(
-              {
-                pull: async (into) => {
-                  Option.match(await run(next), {
-                    onNone: () => {
-                      into.close();
-                    },
-                    onSome: (chunks) => {
-                      for (const chunk of chunks) {
-                        into.enqueue(chunk);
-                      }
-                    },
-                  });
-                },
-                start: (into) => {
-                  controller = into;
-                },
-              },
-              { highWaterMark: 0 }
+            // Finalizers run last first: a pull in flight is interrupted, then the stream closes.
+            const pull = yield* Stream.toPull(
+              bytes.pipe(Stream.tapCause((cause) => Ref.set(failed, Option.some(cause))))
             );
 
-            // Erroring a body that has already ended does nothing, and its write finishes.
-            const abandon = () => controller?.error(new Error("the put was interrupted"));
+            const run = yield* FiberSet.makeRuntimePromise();
 
-            return { abandon, stream };
-          });
+            const next = pull.pipe(
+              Effect.asSome,
+              Pull.catchDone(() => Effect.succeedNone)
+            );
 
-          yield* Effect.acquireUseRelease(
-            Effect.sync(() => ({ writing: client.write(key, new Response(body.stream)) })),
-            ({ writing }) => attempt(async () => await writing),
-            ({ writing }, exit) =>
-              Exit.hasInterrupts(exit)
-                ? Effect.promise(async () => {
-                    body.abandon();
+            // A rejected `pull` errors the body, so a failing stream fails the write.
+            const body = yield* Effect.sync(() => {
+              let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
 
-                    const [settled] = await Promise.allSettled([writing]);
+              const stream = new ReadableStream<Uint8Array>(
+                {
+                  pull: async (into) => {
+                    Option.match(await run(next), {
+                      onNone: () => {
+                        into.close();
+                      },
+                      onSome: (chunks) => {
+                        for (const chunk of chunks) {
+                          into.enqueue(chunk);
+                        }
+                      },
+                    });
+                  },
+                  start: (into) => {
+                    controller = into;
+                  },
+                },
+                { highWaterMark: 0 }
+              );
 
-                    if (settled.status === "fulfilled") {
-                      await client.delete(key).catch(() => false);
-                    }
-                  })
-                : Effect.void
-          ).pipe(
-            Effect.catch((error) =>
-              Ref.get(failed).pipe(
-                Effect.flatMap((own) =>
-                  Option.isSome(own)
-                    ? Effect.failCause(own.value)
-                    : Effect.fail<E | StoreUnavailable>(unavailable(error))
+              // Erroring a body that has already ended does nothing, and its write finishes.
+              const abandon = () => controller?.error(new Error("the put was interrupted"));
+
+              return { abandon, stream };
+            });
+
+            yield* Effect.acquireUseRelease(
+              Effect.sync(() => ({ writing: client.write(key, new Response(body.stream)) })),
+              ({ writing }) =>
+                attempt(async () => await writing).pipe(Effect.andThen(Ref.set(written, true))),
+              ({ writing }, exit) =>
+                Exit.hasInterrupts(exit)
+                  ? Effect.promise(async () => {
+                      body.abandon();
+
+                      const [settled] = await Promise.allSettled([writing]);
+
+                      return settled.status === "fulfilled";
+                    }).pipe(Effect.flatMap((done) => Ref.set(written, done)))
+                  : Effect.void
+            ).pipe(
+              Effect.catch((error) =>
+                Ref.get(failed).pipe(
+                  Effect.flatMap((own) =>
+                    Option.isSome(own)
+                      ? Effect.failCause(own.value)
+                      : Effect.fail<E | StoreUnavailable>(unavailable(error))
+                  )
                 )
               )
+            );
+          })
+        ).pipe(
+          Effect.onInterrupt(() =>
+            Ref.get(written).pipe(
+              Effect.flatMap((done) =>
+                done
+                  ? Effect.promise(async () => await client.delete(key).catch(() => false))
+                  : Effect.void
+              )
             )
-          );
-        })
-      ),
+          )
+        );
+      }),
 
     // Whether the key is held is learnt from a GET of the range's first byte, read whole
     // before the bytes are, since a HEAD cannot tell a missing key from a missing bucket.
