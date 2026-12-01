@@ -966,6 +966,91 @@ describe("removing a file kept from its message", () => {
     expect(removedFrom("look", 4, then)).toBe(left);
   });
 
+  // Two files added at one caret within a word: the space between their links was put
+  // there by whichever finished first, and still keeps the other a word of its own.
+  it.each([
+    ["the first added finished first", ["a", "b"]],
+    ["the last added finished first", ["b", "a"]],
+  ] as const)("leaves the other link a word of its own when %s", (_case, order) => {
+    let state = {
+      composers: typed(initialComposers, "hello"),
+      uploading: addedAt(3, file("a"), file("b")),
+    };
+
+    for (const key of order) {
+      state = keep(state, key);
+    }
+
+    const drafts: string[] = [];
+
+    for (const key of order) {
+      const after = removed(state.uploading, state.composers, key);
+
+      state = { composers: after.composers, uploading: after.state };
+      drafts.push(textOf(state));
+    }
+
+    expect(drafts).toStrictEqual([`hel https://f.test/${order[1]} lo`, "hello"]);
+  });
+
+  it("gives back the draft as it was, whatever it held and wherever the files went", () => {
+    let same = true;
+
+    fc.assert(
+      fc.property(
+        fc.string({ unit: fc.constantFrom("a", "b", " ", "\n") }),
+        fc.nat(),
+        fc.boolean(),
+        fc.boolean(),
+        fc.boolean(),
+        (text, at, two, lastFirst, removedFirst) => {
+          const anchor = at % (text.length + 1);
+          const keys = two ? ["a", "b"] : ["a"];
+          const order = lastFirst ? keys.toReversed() : keys;
+
+          let state = {
+            composers: typed(initialComposers, text),
+            uploading: addedAt(anchor, ...keys.map((key) => file(key))),
+          };
+
+          for (const key of order) {
+            state = keep(state, key);
+          }
+
+          for (const key of removedFirst ? order.toReversed() : order) {
+            const after = removed(state.uploading, state.composers, key);
+
+            state = { composers: after.composers, uploading: after.state };
+
+            // A link still there is still a word of its own.
+            for (const one of state.uploading.pending) {
+              const left = textOf(state);
+              const link = `https://f.test/${one.key}`;
+              const at = left.indexOf(link);
+
+              same &&=
+                /^\s?$/u.test(left[at - 1] ?? "") && /^\s?$/u.test(left[at + link.length] ?? "");
+            }
+          }
+
+          same &&= textOf(state) === text;
+        }
+      )
+    );
+
+    expect(same).toBeTruthy();
+  });
+
+  it("keeps the formatting of a caption that begins as the link does", () => {
+    const put = kept("look", 4, "a");
+    const before = typed(put.composers, "look https://f.test/a \u0002https\u0002 is a scheme");
+    const state = { composers: before, uploading: followed(put.uploading, put.composers, before) };
+
+    expect(textOf({ composers: removed(state.uploading, state.composers, "a").composers })).toBe(
+      textOf({ composers: typed(initialComposers, "look \u0002https\u0002 is a scheme") })
+    );
+  });
+
   it("keeps the formatting of the text between two places it stands", () => {
     expect(removedFrom("look", 4, "look L \u0002bold\u0002 L end")).toBe(
       textOf({ composers: typed(initialComposers, "look \u0002bold\u0002 end") })
