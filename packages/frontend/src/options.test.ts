@@ -1957,7 +1957,6 @@ describe("the options under away, storage, and uploads", () => {
         ["uploads.images.process", { _tag: "Shown", text: "on" }, "on"],
         ["uploads.listen", { _tag: "Unset" }, "unset"],
         ["uploads.maxSize", { _tag: "Shown", text: "1024" }, "100000000"],
-        ["uploads.maxTotal", { _tag: "Unset" }, "unset"],
         ["uploads.publicUrl", { _tag: "Shown", text: "https://files.example.com" }, "unset"],
       ],
       // Before they are read, each is being read, never what it starts as.
@@ -1986,7 +1985,7 @@ describe("the options under away, storage, and uploads", () => {
       forgotten: undefined,
       kept: owner,
       store: [["Owner", "storage.s3.bucket"]],
-      uploads: 7,
+      uploads: 6,
     });
   });
 
@@ -2213,12 +2212,12 @@ describe("the options view's headings", () => {
         ["storage", 6, true],
         ["telemetry", 1, true],
         ["ui", Object.keys(uiDefaults).length, true],
-        ["uploads", 7, true],
+        ["uploads", 6, true],
       ],
       why: "every heading in the order of its name, whatever order the networks were listed in",
     },
     {
-      filter: "*maxTotal",
+      filter: "*maxSize",
       shown: [["uploads", 1, true]],
       why: "a group the filter leaves empty has no heading",
     },

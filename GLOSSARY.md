@@ -12,11 +12,11 @@
 
 **Owner**: The one human a deployment belongs to. _Avoid_: User, admin, operator. _UI_: you, your
 
-**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it, except the bytes of an **Upload**. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
+**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
 
 **Entry**: One numbered record in the **Journal**, such as a **Line**, a **Connection** opening or closing, or a **Change**. _Avoid_: Event, record, row
 
-**Change**: Something the **Owner** altered, or the **Daemon** on the **Owner**'s behalf, that no **Client** takes in, such as an option, an **Upload**, or how far the **Owner** has read a **Timeline** no **Client** can name. _Avoid_: Update, mutation
+**Change**: Something the **Owner** altered, or the **Daemon** on the **Owner**'s behalf, that no **Client** takes in, such as an option, or how far the **Owner** has read a **Timeline** no **Client** can name. _Avoid_: Update, mutation
 
 **Tail**: The most recent of what the **Daemon** logged, held in memory for any **Frontend** to read and gone when the **Daemon** restarts. Nothing is derived from it. _Avoid_: Log, Journal, console, core buffer. _UI_: logs
 
@@ -27,8 +27,6 @@
 **Upload**: A file the **Owner** gave the **Daemon** to host, reached by a link anyone can open. _Avoid_: Attachment, file, media item, asset
 
 **Link listener**: The **Daemon**'s second address, which answers a request for an **Upload**'s link and nothing else, and is all of iirc the **Owner** puts on the internet. _Avoid_: Public listener, second listener, file server. _UI_: upload server
-
-**Store**: The S3-compatible bucket the **Owner** names, where the **Daemon** keeps the bytes of **Uploads**. _Avoid_: Bucket (for the role), storage, blob store. _UI_: storage
 
 **Key**: A secret the **Owner** makes so a **Frontend** can use the API, held by a script or agent or traded by a browser for a **Sign-in**. Not a **Credential**, which the **Daemon** uses on the **Owner**'s behalf. _Avoid_: Token, API token, password. _UI_: API key
 

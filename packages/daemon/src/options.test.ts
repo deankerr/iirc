@@ -100,12 +100,13 @@ describe("folding the options under away, storage, and uploads", () => {
 });
 
 describe("the options under away, storage, and uploads, kept", () => {
-  it("replays a Journal holding previews.maxTotal, an option this Daemon no longer has", async () => {
+  it("replays a Journal holding previews.maxTotal and uploads.maxTotal, options this Daemon no longer has", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const journal = yield* makeMemoryJournal;
 
         yield* journal.append({ _tag: "Change", change: set("previews.maxTotal", 2048) });
+        yield* journal.append({ _tag: "Change", change: set("uploads.maxTotal", 4096) });
         yield* journal.append({ _tag: "Change", change: set("uploads.maxSize", 1024) });
         yield* journal.append({ _tag: "Change", change: unset("previews.maxTotal") });
 
@@ -119,7 +120,7 @@ describe("the options under away, storage, and uploads, kept", () => {
 
     expect(result).toStrictEqual({
       options: { ...ownerDefaults, "uploads.maxSize": 1024 },
-      sequence: 3,
+      sequence: 4,
     });
   });
 

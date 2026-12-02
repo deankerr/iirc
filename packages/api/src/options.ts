@@ -304,12 +304,6 @@ export const OwnerOptions = Schema.Struct({
     default: defaultMaxSize,
     description: "The maximum size of an upload, in bytes. The default is 100 MB.",
   }),
-  "uploads.maxTotal": Schema.optionalKey(
-    ByteCount.annotate({
-      description:
-        "The maximum total size of uploads that storage may hold, in bytes, counting each distinct file once. An upload that would exceed it is refused, and nothing is deleted to make room. When not set, there is no limit.",
-    })
-  ),
   "uploads.publicUrl": Schema.optionalKey(
     HttpUrl.annotate({
       description:
