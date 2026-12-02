@@ -17,7 +17,6 @@ import { useRef, useState } from "react";
 
 import { composerState } from "../composer/composer-state.ts";
 import { openOptions } from "../options/atoms.ts";
-import { RenameField } from "../options/rename-field.tsx";
 import { aliasesShown } from "../options/ui.ts";
 import { Button, IconButton } from "../ui/button.tsx";
 import { Icon } from "../ui/icon.tsx";
@@ -32,6 +31,7 @@ import {
   retryable,
 } from "./model.ts";
 import type { Pending, Stage } from "./model.ts";
+import { RenameField } from "./rename-field.tsx";
 import { uploadingState } from "./state.ts";
 import {
   dismissUploadNote,

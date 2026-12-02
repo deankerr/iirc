@@ -23,7 +23,6 @@ import { nickMenuSync } from "./nick/atoms.ts";
 import { optionsSync } from "./options/atoms.ts";
 import { ownerSync } from "./options/owner.ts";
 import { uiSync } from "./options/ui.ts";
-import { uploadsSync } from "./options/uploads.ts";
 import { watchBack } from "./page/back.ts";
 import { watchPage } from "./page/watch.ts";
 import { marking } from "./reading/atoms.ts";
@@ -47,9 +46,6 @@ registry.mount(optionsSync);
 
 // The options under away, storage, and uploads are followed while they show, as nothing else draws on them.
 registry.mount(ownerSync);
-
-// The Uploads, followed while a Pane shows them.
-registry.mount(uploadsSync);
 
 registry.mount(marking);
 

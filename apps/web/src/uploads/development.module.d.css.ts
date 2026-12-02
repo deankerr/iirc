@@ -4,6 +4,7 @@ declare const styles: {
   readonly fixture: string;
   readonly heading: string;
   readonly page: string;
+  readonly pane: string;
 };
 
 export default styles;

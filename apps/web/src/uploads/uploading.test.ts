@@ -3,18 +3,18 @@ import { describe, expect, it } from "@effect/vitest";
 import { Authorization, DaemonApi, TimelineId, Upload } from "@iirc/api";
 import { draftOf, initialComposers, reduceComposers } from "@iirc/frontend/composer";
 import type { Place } from "@iirc/frontend/composer";
-import { initialUploads, uploadOf as listed } from "@iirc/frontend/uploads";
-import { Deferred, Duration, Effect, Fiber, Queue, Schema } from "effect";
+import { Deferred, Duration, Effect, Fiber, Layer, Queue, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api";
 import { AtomRegistry } from "effect/reactivity";
 import { TestClock } from "effect/testing";
+import { vi } from "vitest";
 
 import { DaemonClient } from "../app/daemon-client.ts";
+import { runtime } from "../app/runtime.ts";
 import { setComposers } from "../composer/atoms.ts";
 import { composerState } from "../composer/composer-state.ts";
-import { uploadsState } from "../options/uploads-state.ts";
-import { signInState } from "../sign-in/atoms.ts";
+import { listing } from "./list.ts";
 import { failureText, retryable, stallWindow } from "./model.ts";
 import { uploadingState } from "./state.ts";
 import { Uploader } from "./uploader.ts";
@@ -77,15 +77,9 @@ interface Sending {
  */
 const page = (text: string, largest: number | null = 1000) =>
   Effect.gen(function* () {
-    const registry = AtomRegistry.make();
     const asked: string[] = [];
     let maxSize = largest;
     const sends = yield* Queue.unbounded<Sending>();
-
-    registry.set(
-      composerState,
-      reduceComposers(initialComposers, { _tag: "Edited", text, timeline: place })
-    );
 
     const network = HttpClient.make((request, url) => {
       asked.push(`${request.method} ${url.pathname}`);
@@ -96,6 +90,12 @@ const page = (text: string, largest: number | null = 1000) =>
           : Effect.succeed(
               HttpClientResponse.fromWeb(request, Response.json({ _tag: "On", maxSize }))
             );
+      }
+
+      if (url.pathname === "/api/uploads" && request.method === "GET") {
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(request, Response.json({ next: null, uploads: [] }))
+        );
       }
 
       if (request.method === "PATCH") {
@@ -136,6 +136,16 @@ const page = (text: string, largest: number | null = 1000) =>
     const client = yield* HttpApiClient.make(DaemonApi, { baseUrl: daemon }).pipe(
       Effect.provide(signedIn),
       Effect.provideService(HttpClient.HttpClient, network)
+    );
+
+    // The Uploads view's reads reach the same Daemon.
+    const registry = AtomRegistry.make({
+      initialValues: [[runtime.layer, Layer.succeed(DaemonClient, client)]],
+    });
+
+    registry.set(
+      composerState,
+      reduceComposers(initialComposers, { _tag: "Edited", text, timeline: place })
     );
 
     /**
@@ -444,32 +454,39 @@ describe("a stalled upload", () => {
   );
 });
 
-describe("renaming a file kept", () => {
-  it.effect("renames it in the Uploads list too, when that list already holds it", () =>
+describe("the Uploads list", () => {
+  it.effect("is read again once a file is kept, and once it is renamed", () =>
     Effect.gen(function* () {
       const it = yield* page("look");
-      const id = "0123456789abcdef";
+      const reads = () => it.asked.filter((one) => one === "GET /api/uploads").length;
 
-      it.registry.set(signInState, { _tag: "SignedIn", signOut: { _tag: "Idle" } });
-      it.registry.set(uploadsState, {
-        ...initialUploads,
-        uploads: [listed(uploadOf(id, "cat.txt"))],
-      });
+      /**
+       * Waits until the list was read as many times as given.
+       * @param times - How many.
+       * @returns Once it was.
+       */
+      const readTimes = (times: number) =>
+        Effect.promise(async () => {
+          await vi.waitFor(() => {
+            expect(reads()).toBe(times);
+          });
+        });
+
+      it.registry.mount(listing);
+      yield* readTimes(1);
 
       const adding = yield* it.run(
         addFilesTo(it.registry, { anchor: 4, files: [fileOf("cat.txt")], place, text: "look" })
       );
 
-      yield* Deferred.succeed((yield* it.sent).answer, keptAs(id, "cat.txt"));
+      yield* Deferred.succeed((yield* it.sent).answer, keptAs("0123456789abcdef", "cat.txt"));
       yield* Fiber.join(adding);
+      yield* readTimes(2);
 
       const key = it.registry.get(uploadingState).pending[0]?.key ?? "";
 
       yield* Fiber.join(yield* it.run(renameUpload(it.registry, key, "renamed.txt")));
-
-      expect(it.registry.get(uploadsState).uploads.map((one) => one.safeName)).toStrictEqual([
-        "renamed.txt",
-      ]);
+      yield* readTimes(3);
     })
   );
 });

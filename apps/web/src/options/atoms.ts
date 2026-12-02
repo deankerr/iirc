@@ -633,7 +633,7 @@ const navigated = (registry: AtomRegistry.AtomRegistry, event: TimelinesEvent) =
 const optionsShown = Atom.make((get) => get(optionsFilter) !== undefined);
 
 /** Whether a Pane shows the Uploads, however they came to show. */
-export const uploadsShown = Atom.make((get) =>
+const uploadsShown = Atom.make((get) =>
   panesOf(get(timelinesState).layout.root).some((pane) => pane.view.main._tag === "Uploads")
 );
 
@@ -691,7 +691,7 @@ export const openOptions = runtime
 
 /**
  * Shows the Uploads in the Pane they show in, or the focused one, in front of what it
- * showed. What they show is read by `uploadsSync`, as they come to show.
+ * showed. What they show is read as they come to show.
  */
 export const openUploads = Atom.fnSync((_, get) => {
   navigated(get.registry, { _tag: "UploadsShown" });
