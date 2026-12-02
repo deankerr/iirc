@@ -47,7 +47,6 @@ describe("the options under away, storage, and uploads", () => {
         "uploads.images.process",
         "uploads.listen",
         "uploads.maxSize",
-        "uploads.maxTotal",
         "uploads.publicUrl",
       ],
     });

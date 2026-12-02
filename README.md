@@ -132,12 +132,10 @@ Switching `storage.type` leaves the files already uploaded where they are, under
 | `packages/api` | The HTTP API every Frontend uses, as Schemas and typed errors |
 | `packages/runtime` | The Runtime, and the ports it drives Clients through: Transport, Journal, Vault, and Clock |
 | `packages/timeline-store` | The Timeline store port and its laws |
-| `packages/byte-store` | The byte store port and its laws |
 | `packages/transport-bun` | The production Transport: TCP and TLS on Bun |
 | `packages/journal-sqlite` | The production Journal: Entries in SQLite |
 | `packages/vault-file` | The production Vault: Credentials in a `0600` file |
 | `packages/timeline-store-sqlite` | The production Timeline store, in SQLite |
-| `packages/byte-store-s3` | The byte store in an S3-compatible bucket |
 | `packages/uploads` | Uploads: their contract, the service, the upload store, and the link listener |
 | `packages/daemon` | The Daemon: wires it all together and serves the API |
 | `apps/iirc` | The `iirc` executable |

@@ -14,7 +14,7 @@ When adding anything new, search Effect for each piece before writing it, then B
 
 The brief says what to run. By hand, run `bun --bun vitest related <files> --run`; the full suite belongs to the push, since two at once starve each other.
 
-`bun run e2e` runs in neither the hooks nor CI. Run it, and cite the run as evidence, when a change touches the S3 byte store, image stripping, the Daemon's link read, or how `iirc` is compiled, serves the web frontend, or stops.
+`bun run e2e` runs in neither the hooks nor CI. Run it, and cite the run as evidence, when a change touches the Daemon's link read, or how `iirc` is compiled, serves the web frontend, or stops.
 
 A test earns its place by catching a regression no other test catches, one a Frontend, the Owner, or a Network would notice. Name that regression first.
 
