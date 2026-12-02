@@ -12,7 +12,7 @@
 
 **Owner**: The one human a deployment belongs to. _Avoid_: User, admin, operator. _UI_: you, your
 
-**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
+**Journal**: The **Daemon**'s ordered record of everything that happened, as **Entries**: what it was told, and what it did. Everything else is derived from it, except **Uploads**. _Avoid_: Log (overloaded), history, scrollback, buffer. _UI_: history (logs and CLI may say journal)
 
 **Entry**: One numbered record in the **Journal**, such as a **Line**, a **Connection** opening or closing, or a **Change**. _Avoid_: Event, record, row
 
