@@ -70,7 +70,7 @@ export const runSteps = Effect.fnUntraced(function* (
       Effect.tapError((refused: UploadRefused) =>
         Effect.annotateCurrentSpan({
           "uploads.step.outcome": "Refused",
-          "uploads.step.reason": refused.reason,
+          "uploads.step.reason": refused.reason._tag,
         })
       ),
       Effect.withSpan(`uploads.${step.name}`)

@@ -4,7 +4,7 @@
  *
  * @packageDocumentation
  */
-import type { Instant, IntentId, MessageId, NickSpan } from "@iirc/client";
+import type { Instant, IntentId, MessageId } from "@iirc/client";
 import type { Fact } from "@iirc/client/known";
 import type { IgnoreMask } from "@iirc/protocol/mask";
 
@@ -36,8 +36,6 @@ import type { Descriptor, TimelineId } from "./timeline.ts";
  *   Marker the directory holds for it, but for a Timeline the directory no longer holds,
  *   detached or a removed Network's, the store keeps the later of the two. What stands
  *   after it counts as unread.
- * - `Closed`: the Owner closed `timeline`. It stays closed until an item is added to it
- *   at a later sequence than this one, which a store derives: nothing is cleared.
  * - `HeadChanged`: what the Client knows of the Channel or Direct Message partner `timeline`
  *   is of changed in a way no item says, such as a Channel's modes becoming known or
  *   whether the partner is on the Network, so a Frontend reads it again.
@@ -73,8 +71,6 @@ export type Change =
       readonly at: Fact<Instant>;
       readonly id: Fact<MessageId>;
       readonly text: string;
-      /** The spans of that text that name a User who counts. */
-      readonly nicks: readonly NickSpan[];
       /** The Ircd's id, when known: the item is kept under it from now on. */
       readonly messageId: MessageId | undefined;
     }
@@ -111,12 +107,6 @@ export type Change =
       readonly network: string;
       readonly timeline: TimelineId;
       readonly read: Instant;
-    }
-  | {
-      readonly _tag: "Closed";
-      readonly sequence: number;
-      readonly network: string;
-      readonly timeline: TimelineId;
     }
   | {
       readonly _tag: "HeadChanged";
@@ -165,7 +155,6 @@ export const delivered = (before: Delivery, change: DeliveryChange): Delivery | 
         _tag: "Confirmed",
         at: change.at,
         id: change.id,
-        nicks: change.nicks,
         text: change.text,
       };
     }

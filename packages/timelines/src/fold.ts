@@ -5,16 +5,7 @@
  *
  * @packageDocumentation
  */
-import type {
-  Closable,
-  Instant,
-  Marked,
-  MessageId,
-  Named,
-  News,
-  RefusedAction,
-  Where,
-} from "@iirc/client";
+import type { Instant, Marked, MessageId, Named, News, RefusedAction, Where } from "@iirc/client";
 import type { Casemapping, Fact } from "@iirc/client/known";
 import { casefold } from "@iirc/protocol/casemapping";
 import type { IgnoreMask } from "@iirc/protocol/mask";
@@ -22,7 +13,7 @@ import type { IgnoreMask } from "@iirc/protocol/mask";
 import type { Change } from "./change.ts";
 import type { Content, Level } from "./content.ts";
 import type { Position } from "./position.ts";
-import { isNetworkOwn, timelineIdOf } from "./timeline.ts";
+import { timelineIdOf } from "./timeline.ts";
 import type { Kind, TimelineId } from "./timeline.ts";
 
 /**
@@ -83,23 +74,16 @@ export interface Directory {
 export const emptyDirectory: Directory = { networks: new Map() };
 
 /**
- * A Timeline marked by its id, by a Change no Client steps: read up to `read`, or closed.
- * It names the Network the Timeline is one of, and the sequence of the Change.
+ * A Timeline marked by its id, by a Change no Client steps: read up to `read`. It names the
+ * Network the Timeline is one of, and the sequence of the Change.
  */
-export type Marking =
-  | {
-      readonly _tag: "TimelineRead";
-      readonly network: string;
-      readonly sequence: number;
-      readonly timeline: TimelineId;
-      readonly read: Instant;
-    }
-  | {
-      readonly _tag: "TimelineClosed";
-      readonly network: string;
-      readonly sequence: number;
-      readonly timeline: TimelineId;
-    };
+export interface Marking {
+  readonly _tag: "TimelineRead";
+  readonly network: string;
+  readonly sequence: number;
+  readonly timeline: TimelineId;
+  readonly read: Instant;
+}
 
 /** What one step gives: the directory after it, and the changes for a store, in order. */
 export interface Stepped {
@@ -354,7 +338,6 @@ const contentOf = (news: Routed): Content => {
     id: news.id,
     kind: news.kind,
     live: news.live,
-    nicks: news.nicks,
     ours:
       news.ours === undefined
         ? undefined
@@ -503,25 +486,6 @@ const mark = (draft: Draft, where: Marked, read: Instant) => {
 };
 
 /**
- * Closes the Timeline `where` names. Closing opens nothing, so a key no Timeline has
- * changes nothing. A store derives whether it stays closed from what is added after.
- * @param draft - The step.
- * @param where - The Timeline.
- */
-const close = (draft: Draft, where: Closable) => {
-  const id = (where._tag === "Channel" ? draft.maps.channels : draft.maps.directs).get(where.key);
-
-  if (id !== undefined && draft.maps.keyed.has(id)) {
-    draft.changes.push({
-      _tag: "Closed",
-      network: draft.network,
-      sequence: draft.sequence,
-      timeline: id,
-    });
-  }
-};
-
-/**
  * Places an action's refusal that came after it left, `Rejected` or `Unsent`, in the
  * Timeline it belongs to, at the step's time, with no level: it is ours, and never
  * unread. One refused in the step that took it, `Offline` or `Unsendable`, places nothing,
@@ -616,21 +580,15 @@ const learned = (draft: Draft, kind: "Channel" | "Direct", key: string) => {
   }
 };
 
-/** The News that changes no item: a Read Marker, a Timeline closed, or what a Frontend reads again. */
-type Aside = Extract<
-  News,
-  { readonly _tag: "ReadMarker" | "TimelineClosed" | "ChannelLearned" | "PartnerLearned" }
->;
+/** The News that changes no item: a Read Marker, or what a Frontend reads again. */
+type Aside = Extract<News, { readonly _tag: "ReadMarker" | "ChannelLearned" | "PartnerLearned" }>;
 
 const isAside = (news: News): news is Aside =>
-  news._tag === "ReadMarker" ||
-  news._tag === "TimelineClosed" ||
-  news._tag === "ChannelLearned" ||
-  news._tag === "PartnerLearned";
+  news._tag === "ReadMarker" || news._tag === "ChannelLearned" || news._tag === "PartnerLearned";
 
 /**
- * Folds the News that changes no item: a Read Marker, a Timeline closed, or what a Frontend
- * is told to read again.
+ * Folds the News that changes no item: a Read Marker, or what a Frontend is told to read
+ * again.
  * @param draft - The step.
  * @param news - The News.
  */
@@ -638,12 +596,6 @@ const foldAside = (draft: Draft, news: Aside) => {
   switch (news._tag) {
     case "ReadMarker": {
       mark(draft, news.where, news.read);
-
-      break;
-    }
-
-    case "TimelineClosed": {
-      close(draft, news.where);
 
       break;
     }
@@ -723,7 +675,6 @@ const foldNews = (draft: Draft, news: News, n: number) => {
         intent: news.intent,
         messageId: idOf(news.id),
         network: draft.network,
-        nicks: news.nicks,
         sequence: draft.sequence,
         text: news.text,
       });
@@ -889,7 +840,7 @@ export const step = (directory: Directory, happened: Happened): Stepped => {
 };
 
 // A Timeline the directory holds no Read Marker of, as a store applies one: only forward.
-const markedById = (marking: Extract<Marking, { readonly _tag: "TimelineRead" }>): Change => ({
+const markedById = (marking: Marking): Change => ({
   _tag: "ReadMarker",
   network: marking.network,
   read: marking.read,
@@ -899,34 +850,16 @@ const markedById = (marking: Extract<Marking, { readonly _tag: "TimelineRead" }>
 
 /**
  * Folds a Timeline marked by its id. One the directory holds, the Network's own or a keyed
- * one, is marked as a Client's News marks it: its Read Marker moves only forward, and the
- * Network's own is never closed. One it does not hold, detached or a removed Network's, is
- * told to the store by its id, which moves a Read Marker only forward and changes nothing
- * of a Timeline it never described. The Network's own Timeline is told apart by its id, so
- * even a removed Network's is never closed. It opens nothing, and moves no Network's last step.
+ * one, is marked as a Client's News marks it: its Read Marker moves only forward. One it
+ * does not hold, detached or a removed Network's, is told to the store by its id, which
+ * moves a Read Marker only forward and changes nothing of a Timeline it never described. It
+ * opens nothing, and moves no Network's last step.
  * @param directory - The directory before it.
  * @param marking - The Timeline, and what was done to it.
  * @returns The directory after it, and the changes for a store.
  */
 export const stepMarking = (directory: Directory, marking: Marking): Stepped => {
   const known = directory.networks.get(marking.network);
-  const own = known?.timeline === marking.timeline || isNetworkOwn(marking.timeline);
-
-  if (marking._tag === "TimelineClosed") {
-    return {
-      changes: own
-        ? []
-        : [
-            {
-              _tag: "Closed",
-              network: marking.network,
-              sequence: marking.sequence,
-              timeline: marking.timeline,
-            },
-          ],
-      directory,
-    };
-  }
 
   if (known === undefined) {
     return { changes: [markedById(marking)], directory };

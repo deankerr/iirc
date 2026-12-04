@@ -48,9 +48,6 @@ const after = (state: ClientState, inputs: readonly Input[]) => {
 const read = (target: Extract<Input, { readonly _tag: "Read" }>["target"], seconds: number) =>
   ({ _tag: "Read", at, read: instant(seconds), target }) as const;
 
-const close = (target: Extract<Input, { readonly _tag: "CloseTimeline" }>["target"]) =>
-  ({ _tag: "CloseTimeline", at, target }) as const;
-
 const iirc = { _tag: "Channel", key: "#iirc", name: "#IIRC" } as const;
 
 describe("a Timeline already resolved", () => {
@@ -92,27 +89,6 @@ describe("a Timeline already resolved", () => {
     ]);
   });
 
-  it("never closes the Network's own, nor a Channel Self is in", () => {
-    const { state } = play(client, {
-      configuration: base,
-      transcript: [registered(base), joined(base, "#iirc", ["peer"])],
-    });
-
-    const { news } = after(state, [
-      close({ _tag: "Network" }),
-      close(iirc),
-      close({ _tag: "Channel", key: "#elsewhere", name: "#elsewhere" }),
-      close({ _tag: "Direct", key: "peer", name: "Peer" }),
-    ]);
-
-    expect(news).toStrictEqual([
-      "ignored NoTimeline",
-      "ignored Joined #IIRC",
-      "timeline-closed in=channel:#elsewhere",
-      "timeline-closed in=existing-direct:peer:Peer",
-    ]);
-  });
-
   it("names a Channel only CHANTYPES made one, while the Network is offline", () => {
     const { state } = play(client, {
       configuration: base,
@@ -128,12 +104,8 @@ describe("a Timeline already resolved", () => {
 
     const other = { _tag: "Channel", key: "+other", name: "+other" } as const;
 
-    const { news } = after(state, [read("+other", 5), read(other, 5), close(other)]);
+    const { news } = after(state, [read("+other", 5), read(other, 5)]);
 
-    expect(news).toStrictEqual([
-      "ignored NoTimeline",
-      "read-marker t+5s in=channel:+other",
-      "timeline-closed in=channel:+other",
-    ]);
+    expect(news).toStrictEqual(["ignored NoTimeline", "read-marker t+5s in=channel:+other"]);
   });
 });

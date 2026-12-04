@@ -1,6 +1,5 @@
 /**
- * A Network's id, apart from the rest of the Schemas so the `ui` options can name Networks
- * without a cycle: `schemas.ts` holds `ui`'s Schema, and so cannot be imported by it.
+ * A Network's id.
  *
  * @packageDocumentation
  */

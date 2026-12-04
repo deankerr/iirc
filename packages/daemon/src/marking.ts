@@ -1,5 +1,5 @@
 /**
- * Marking a Timeline read, or closing it, by its id (ADR 0018). A Timeline a Network's
+ * Marking a Timeline read by its id (ADR 0018). A Timeline a Network's
  * Client can name is given to that Client as the projection holds it, so it is decided and
  * reported as a Target's is. One no Client can name, a detached Direct Message Timeline or
  * one a removed Network kept, is marked by a Change the Timelines projection folds.
@@ -8,7 +8,7 @@
  */
 import type { Instant, Resolved } from "@iirc/client";
 import { Runtime } from "@iirc/runtime";
-import type { CloseOutcome, Living, NetworkStopped, UnknownNetwork } from "@iirc/runtime";
+import type { Living, NetworkStopped, UnknownNetwork } from "@iirc/runtime";
 import { Journal, NetworkId } from "@iirc/runtime/journal";
 import type { Change, JournalFailed, Sequence } from "@iirc/runtime/journal";
 import { TimelineStore } from "@iirc/timeline-store";
@@ -22,7 +22,7 @@ class TimelineUnknown extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("TimelineUnknown", { timeline: TimelineId }) {}
 
-/** Why a Timeline could not be marked or closed by its id. */
+/** Why a Timeline could not be marked by its id. */
 export type MarkingFailed = TimelineUnknown | NetworkStopped | TimelineStoreFailed | JournalFailed;
 
 /**
@@ -157,32 +157,5 @@ export const readTimeline = (
       id,
       (network, target) => runtime.read(network, { read, target }),
       (summary, network) => journaled({ _tag: "TimelineRead", network, read, timeline: summary.id })
-    );
-  });
-
-/**
- * Closes a Timeline, by its id. The Network's own is never closed, and a Channel Self is
- * in is refused by its Client as `Joined`.
- * @param id - The Timeline's id.
- * @returns What it came to, and the sequence it was journaled at.
- */
-export const closeTimeline = (
-  id: TimelineId
-): Effect.Effect<CloseOutcome, MarkingFailed, Runtime | TimelineStore | Journal> =>
-  Effect.gen(function* () {
-    const runtime = yield* Runtime;
-
-    return yield* marking(
-      id,
-      (network, target) => runtime.close(network, target),
-      (summary, network) =>
-        // The fold closes nothing of a Network's own Timeline, so this is journaled and refused.
-        Effect.map(
-          journaled({ _tag: "TimelineClosed", network, timeline: summary.id }),
-          (sequence): CloseOutcome =>
-            summary.kind === "Network"
-              ? { _tag: "Refused", reason: { _tag: "NoTimeline" }, sequence }
-              : { _tag: "Closed", sequence }
-        )
     );
   });

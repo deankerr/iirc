@@ -20,7 +20,6 @@ import type {
   LookResult,
   Named,
   News,
-  NickSpan,
   Ours,
   NetworkOnly,
   PresenceChange,
@@ -208,10 +207,6 @@ const writeIgnored = (reason: IgnoredReason): string => {
 
     case "NoTimeline": {
       return reason._tag;
-    }
-
-    case "Joined": {
-      return `Joined ${atom(reason.channel)}`;
     }
 
     default: {
@@ -620,7 +615,6 @@ type TimelineNews = Extract<
       | "Refolded"
       | "NetworkRemoved"
       | "ReadMarker"
-      | "TimelineClosed"
       | "ChannelLearned"
       | "PartnerLearned";
   }
@@ -630,7 +624,6 @@ const isTimelineNews = (news: News): news is TimelineNews =>
   news._tag === "Refolded" ||
   news._tag === "NetworkRemoved" ||
   news._tag === "ReadMarker" ||
-  news._tag === "TimelineClosed" ||
   news._tag === "ChannelLearned" ||
   news._tag === "PartnerLearned";
 
@@ -654,10 +647,6 @@ const describeTimelineNews = (news: TimelineNews): string => {
       return words(["read-marker", writeInstant(news.read), ...writeWhere([news.where])]);
     }
 
-    case "TimelineClosed": {
-      return words(["timeline-closed", ...writeWhere([news.where])]);
-    }
-
     case "ChannelLearned": {
       return words(["channel-learned", `channel:${writeNamed(news.channel)}`]);
     }
@@ -672,10 +661,6 @@ const describeTimelineNews = (news: TimelineNews): string => {
   }
 };
 
-// The spans that name a User, as `nicks=0-3,10-13`, or nothing for none.
-const writeNicks = (nicks: readonly NickSpan[]): readonly string[] =>
-  nicks.length === 0 ? [] : [`nicks=${nicks.map(({ start, end }) => `${start}-${end}`).join(",")}`];
-
 const writeMessage = (news: Extract<News, { readonly _tag: "Message" }>, now: Instant): string =>
   words([
     "message",
@@ -688,7 +673,6 @@ const writeMessage = (news: Extract<News, { readonly _tag: "Message" }>, now: In
     ...(news.self && news.ours === undefined ? ["self"] : []),
     ...(news.bot ? ["bot"] : []),
     ...(news.prefix === undefined ? [] : [`prefix=${atom(news.prefix)}`]),
-    ...writeNicks(news.nicks),
     ...writeStamp(news.ignored),
     ...writeWhere(news.where),
     ...writeTags(news.tags),
@@ -744,13 +728,7 @@ export const describeNews = (news: News, now: Instant): string => {
     }
 
     case "Confirmed": {
-      return words([
-        "confirmed",
-        atom(news.intent),
-        ...attributes(news, now),
-        ...writeNicks(news.nicks),
-        `:${news.text}`,
-      ]);
+      return words(["confirmed", atom(news.intent), ...attributes(news, now), `:${news.text}`]);
     }
 
     case "Activity": {

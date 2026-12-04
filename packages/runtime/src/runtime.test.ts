@@ -856,54 +856,10 @@ describe("marking read", () => {
   });
 });
 
-describe("closing a Timeline", () => {
-  it("journals a CloseTimeline at the Clock's time, steps it, and answers Closed with its sequence", async () => {
-    const closed: News = {
-      _tag: "TimelineClosed",
-      where: { _tag: "Direct", existing: true, key: "peer", name: "peer" },
-    };
-
-    const result = await runTest((world) =>
-      Effect.gen(function* () {
-        const client = scripted([
-          { when: "Configured" },
-          { news: [closed], when: "CloseTimeline" },
-        ]);
-
-        const { runtime } = yield* startRuntime(world, client);
-
-        yield* runtime.configure(libera, configuration);
-        yield* TestClock.adjust(1000);
-
-        const answer = yield* runtime.close(libera, "peer");
-        const unknown = yield* Effect.flip(runtime.close(oftc, "peer"));
-
-        const news = yield* Stream.runCollect(
-          Stream.take(runtime.news({ after: Sequence.make(1) }), 1)
-        );
-
-        return {
-          answer,
-          inputs: inputs(yield* entries(world.journal)),
-          news: news.map((happened) => happened.news),
-          unknown,
-        };
-      })
-    );
-
-    expect(result.answer).toStrictEqual({ _tag: "Closed", sequence: 2 });
-    expect(result.inputs.slice(1)).toStrictEqual([
-      { _tag: "CloseTimeline", at: at(1000), target: "peer" },
-    ]);
-    expect(result.news).toStrictEqual([[closed]]);
-    expect(result.unknown).toBeInstanceOf(UnknownNetwork);
-  });
-});
-
 /** A Change that names no Network, as the Daemon journals one. */
-const uiChange: JournalRecord = {
+const optionChange: JournalRecord = {
   _tag: "Change",
-  change: { _tag: "UiSet", option: "time", value: "HH:mm:ss" },
+  change: { _tag: "OptionSet", option: "time", value: "HH:mm:ss" },
 };
 
 describe("the News stream", () => {
@@ -921,7 +877,7 @@ describe("the News stream", () => {
         yield* runtime.configure(libera, configuration);
         yield* runtime.configure(oftc, configuration);
         // A Change belongs to no Network, so it is never stepped and makes no News.
-        yield* world.journal.append(uiChange);
+        yield* world.journal.append(optionChange);
         yield* runtime.retry(libera);
         yield* runtime.retry(libera);
 
@@ -977,7 +933,7 @@ describe("the happenings stream", () => {
         };
 
         yield* runtime.configure(libera, configuration);
-        yield* world.journal.append(uiChange);
+        yield* world.journal.append(optionChange);
         yield* runtime.retry(libera);
         yield* world.journal.append(read);
 
@@ -993,14 +949,7 @@ describe("the happenings stream", () => {
         );
 
         yield* settle;
-        yield* world.journal.append({
-          _tag: "Change",
-          change: {
-            _tag: "TimelineClosed",
-            network: libera,
-            timeline: "00000000000001-00000000-00000001",
-          },
-        });
+        yield* world.journal.append(optionChange);
 
         return {
           all: all.map(brieflyOf),
@@ -1011,8 +960,8 @@ describe("the happenings stream", () => {
     );
 
     expect(result).toStrictEqual({
-      all: ["1 libera first", "2 UiSet", "3 libera again", "4 TimelineRead"],
-      live: Exit.succeed(["4 TimelineRead", "5 TimelineClosed"]),
+      all: ["1 libera first", "2 OptionSet", "3 libera again", "4 TimelineRead"],
+      live: Exit.succeed(["4 TimelineRead", "5 OptionSet"]),
       // News passes every Change over.
       news: ["1 libera first", "3 libera again"],
     });
@@ -1265,7 +1214,7 @@ describe("restarting", () => {
         yield* settle;
         yield* first.close;
         // A Change between the two is read and never stepped.
-        yield* world.journal.append(uiChange);
+        yield* world.journal.append(optionChange);
 
         const second = yield* startRuntime(world, scripted(script));
 
@@ -1285,7 +1234,7 @@ describe("restarting", () => {
         "2 libera of 1: Wake Wake",
         "3 libera Fired",
         "4 libera Stopping",
-        "5 UiSet time",
+        "5 OptionSet time",
         "6 libera Started",
         "7 libera Fired",
       ],

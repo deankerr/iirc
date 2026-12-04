@@ -71,7 +71,6 @@ const said = (
         : { _tag: "Known", at: at(sequence), from: "ircd", value: MessageId.make(id) },
     kind: "Privmsg",
     live: true,
-    nicks: [],
     ours: { delivery: { _tag: "Pending" }, intent: IntentId.make(`intent-${text}`) },
     prefix: undefined,
     sender: "iirc",
@@ -105,7 +104,6 @@ const heard = (
     id: { _tag: "Unknown" },
     kind: "Privmsg",
     live: true,
-    nicks: [],
     ours: undefined,
     prefix: undefined,
     sender: "peer",
@@ -256,7 +254,6 @@ const steps: readonly { readonly through: number; readonly changes: readonly Cha
         intent: IntentId.make("intent-two"),
         messageId: MessageId.make("m2"),
         network: libera,
-        nicks: [],
         sequence: 4,
         text: "two!",
       },
@@ -489,12 +486,12 @@ const removed = (file: string) => {
 };
 
 // A file as a projection of another shape leaves it: folded another way, its Messages' content
-// without `nicks`, which the codec asks for.
+// without `text`, which the codec asks for.
 const undecodable = (file: string) => {
   raw(file, "UPDATE folded SET folding = 'simple-lower/0.0'");
   raw(
     file,
-    `UPDATE items SET content = json_remove(content, '$.nicks')
+    `UPDATE items SET content = json_remove(content, '$.text')
      WHERE json_extract(content, '$._tag') = 'Message'`
   );
 };

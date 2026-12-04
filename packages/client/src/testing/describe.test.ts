@@ -18,7 +18,6 @@ const message: Extract<News, { readonly _tag: "Message" }> = {
   id: { _tag: "Unknown" },
   kind: "Privmsg",
   live: true,
-  nicks: [],
   ours: undefined,
   prefix: undefined,
   self: false,

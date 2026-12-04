@@ -4,7 +4,6 @@ import type { DummyRuleMap, OxlintOverride } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
 import { selectJsPlugins } from "ultracite/oxlint/js-plugins";
-import react from "ultracite/oxlint/react";
 import vitest from "ultracite/oxlint/vitest";
 
 const jsPlugins = selectJsPlugins(["jsdoc-js", "tsdoc"]);
@@ -99,22 +98,6 @@ const globals = (
   ].map((name) => ({ message, name })),
 ];
 
-// What a browser page reaches, which the web frontend's core never does.
-const browser = [
-  "window",
-  "document",
-  "location",
-  "history",
-  "navigator",
-  "localStorage",
-  "sessionStorage",
-  "indexedDB",
-  "EventSource",
-  "WebSocket",
-  "XMLHttpRequest",
-  "requestAnimationFrame",
-];
-
 const noMathRandom = (message: string): NonNullable<DummyRuleMap["no-restricted-properties"]> => [
   "error",
   { message, object: "Math", property: "random" },
@@ -124,7 +107,6 @@ const throughPorts =
   "The Runtime reaches the world through its ports, time through Effect's Clock, and randomness through Effect's Random.";
 
 const toNothing = ours([], "`@iirc/protocol` depends on no other package of ours.");
-const toNoOther = ours([], "`@iirc/link-rules` depends on no other package of ours.");
 const toProtocol = ours(["@iirc/protocol/*"], "`@iirc/client` depends only on `@iirc/protocol`.");
 
 const outboxToProtocol = ours(
@@ -172,44 +154,6 @@ const toTimelineStore = (production: boolean) =>
 
 const storeAlone = "A Timeline store reaches the world only through an adapter of its own.";
 
-const viewless =
-  "The web frontend's core is pure: no React, no DOM, no Effect services, and no clock. Its state is plain data, and React renders it from `apps/web`.";
-
-const noView: Pattern = {
-  group: ["react", "react/**", "react-dom", "react-dom/**", "react-aria-components"],
-  message: viewless,
-};
-
-// The core reads mIRC formatting, links, casemapping, and masks from the protocol, positions from the
-// fold, and the Configuration's Schema from the Client and the Owner's options' from the
-// contract, to derive its options, which are pure. It takes the API's types for what the
-// runtime parsed, and never its values, which are the HTTP contract.
-const frontendToPure = ours(
-  [
-    "@iirc/protocol/format",
-    "@iirc/protocol/links",
-    "@iirc/protocol/casemapping",
-    "@iirc/protocol/mask",
-    "@iirc/client/configuration",
-    "@iirc/timelines",
-    "@iirc/api",
-    "@iirc/api/ui",
-    "@iirc/api/options",
-  ],
-  "`@iirc/frontend` depends only on `@iirc/protocol`'s formatting, links, casemapping, and masks, the Client's Configuration Schema, `@iirc/timelines`, `@iirc/api`'s types, and the Owner's options' Schemas in `@iirc/api/ui` and `@iirc/api/options`."
-);
-
-const apiTypesOnly: Pattern = {
-  allowTypeImports: true,
-  group: ["@iirc/api"],
-  message: "The web frontend's core takes the API's types, never its values: `import type`.",
-};
-
-const webToApi = ours(
-  ["@iirc/api", "@iirc/frontend/*", "@iirc/link-rules", "@iirc/protocol/links"],
-  "The web frontend reaches the Daemon only through `@iirc/api`, as every Frontend does, its core through `@iirc/frontend`, and a link's Preview through `@iirc/link-rules`, with a Message's links from `@iirc/protocol/links`."
-);
-
 const tests = ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"];
 
 // Each layer's rules, once for every file and once more, with the test kits refused, for
@@ -230,7 +174,6 @@ const coreFence: OxlintOverride[] = [
     "no-restricted-imports": imports(production),
   })),
   ...layer(["packages/protocol/src/**"], coreRules(toNothing)),
-  ...layer(["packages/link-rules/src/**"], coreRules(toNoOther)),
   ...layer(["packages/client/src/**"], coreRules(toProtocol)),
   ...layer(["packages/outbox/src/**"], coreRules(outboxToProtocol)),
   ...layer(["packages/timelines/src/**"], (production) =>
@@ -240,19 +183,6 @@ const coreFence: OxlintOverride[] = [
     "no-restricted-globals": globals(storeAlone),
     "no-restricted-imports": imports(production, adapters, toTimelineStore(production)),
     "no-restricted-properties": noMathRandom(storeAlone),
-  })),
-  ...layer(["packages/frontend/src/**"], (production) => ({
-    "no-restricted-globals": globals(viewless, browser),
-    "no-restricted-imports": coreImports(
-      production,
-      frontendToPure,
-      noView,
-      ...(production ? [apiTypesOnly] : [])
-    ),
-    "no-restricted-properties": noMathRandom(viewless),
-  })),
-  ...layer(["apps/web/src/**"], (production) => ({
-    "no-restricted-imports": imports(production, webToApi),
   })),
   ...layer(["packages/api/src/**"], (production) => ({
     "no-restricted-imports": imports(
@@ -298,13 +228,6 @@ const coreFence: OxlintOverride[] = [
   },
 ];
 
-// React's rules, for the one package that renders with it.
-const reactRules: OxlintOverride = {
-  files: ["apps/web/**"],
-  ...(react.plugins && { plugins: react.plugins }),
-  ...(react.rules && { rules: react.rules }),
-};
-
 // The Vitest preset, taught that `@effect/vitest`'s test blocks are tests. The preset sets the
 // rule in an override of its own, which one of ours would not replace.
 const vitestWithEffect = {
@@ -334,7 +257,7 @@ export default defineConfig({
   ignorePatterns: core.ignorePatterns ?? [],
   jsPlugins: jsPlugins.jsPlugins,
   options: { typeAware: true, typeCheck: true },
-  overrides: [reactRules, ...coreFence],
+  overrides: coreFence,
   rules: {
     // `effect/cli` and the platform runtimes are still marked unstable, and we
     // use them on purpose.

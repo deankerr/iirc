@@ -118,26 +118,6 @@ describe("MONITOR", () => {
     expect(sent(run, "MONITOR")).toStrictEqual(["MONITOR + iirc", "MONITOR + alice"]);
   });
 
-  it("stops monitoring a partner whose Timeline the Owner closed", () => {
-    const run = played(
-      settled("MONITOR"),
-      lines(
-        ">> MONITOR + iirc",
-        "<< :alice!u@h PRIVMSG other :hi",
-        ">> MONITOR + alice",
-        "!! close alice",
-        "?? timeline-closed in=existing-direct:alice",
-        ">> MONITOR - alice"
-      )
-    );
-
-    expect(sent(run, "MONITOR")).toStrictEqual([
-      "MONITOR + iirc",
-      "MONITOR + alice",
-      "MONITOR - alice",
-    ]);
-  });
-
   it("follows a partner's rename seen in a shared Channel", () => {
     const run = played(
       settled("MONITOR"),
@@ -456,8 +436,6 @@ describe("MONITOR", () => {
       lines(
         "<< :alice!u@h PRIVMSG other :hi",
         "<< :bob!u@h PRIVMSG other :hi",
-        "!! close bob",
-        "?? timeline-closed in=existing-direct:bob",
         "<< :irc.test 731 other :iirc",
         "<< :irc.test 730 other :alice!u@h",
         "<< :alice!u@h QUIT :bye",

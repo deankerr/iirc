@@ -1,6 +1,6 @@
 /**
- * The Daemon's own files in the data directory, `keys.json` and `sign-ins.json`: read
- * whole, and written atomically with mode `0600`, as vault-file writes its file.
+ * The Daemon's own file in the data directory, `keys.json`: read whole, and written
+ * atomically with mode `0600`, as vault-file writes its file.
  *
  * @packageDocumentation
  */

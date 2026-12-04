@@ -11,7 +11,6 @@ import { HttpApiMiddleware, HttpApiTest } from "effect/http-api";
 
 import { UploadsHandlers } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
-import { SignIns } from "./sign-ins.ts";
 
 // A PNG's signature, which is all its type is read from. Its image cannot be read, so it is
 // sent with images kept as sent.
@@ -52,11 +51,6 @@ const daemon = (settings: Settings, held = new Map<string, Uint8Array>()) =>
                 ? Option.some({ name: "test", sha256: "" })
                 : Option.none()
             ),
-        }),
-        Layer.succeed(SignIns)({
-          end: () => Effect.succeedNone,
-          start: () => Effect.die("unused"),
-          verify: () => Effect.succeedNone,
         })
       )
     ),

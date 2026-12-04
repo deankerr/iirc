@@ -198,7 +198,6 @@ const message: Reader = ({ run, arrival, params: [target, text], by }) => {
         at: arrival.time,
         id: arrival.id,
         intent: arrival.answers,
-        target,
         text: said,
       },
     ];

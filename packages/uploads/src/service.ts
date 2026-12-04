@@ -166,7 +166,11 @@ const reasonOf = (cause: Cause.Cause<unknown>): string => {
     return `The file is larger than ${error.maxSize} bytes.`;
   }
 
-  if (error instanceof UploadRefused || error instanceof StorageUnavailable) {
+  if (error instanceof UploadRefused) {
+    return `The file was refused: ${error.reason._tag}.`;
+  }
+
+  if (error instanceof StorageUnavailable) {
     return error.reason;
   }
 
@@ -318,7 +322,7 @@ export const layerUploads: Layer.Layer<
           const start = joined(held);
 
           if (start.length === 0) {
-            return yield* new UploadRefused({ reason: "The file is empty." });
+            return yield* new UploadRefused({ reason: { _tag: "Empty" } });
           }
 
           const kind = detectKind(start.subarray(0, headLength));

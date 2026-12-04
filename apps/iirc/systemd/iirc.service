@@ -1,4 +1,4 @@
-# iirc as a systemd user service: the Daemon with the web frontend built in, on 127.0.0.1:7667.
+# iirc as a systemd user service: the Daemon, on 127.0.0.1:7667.
 # README.md says how to install it. It holds no secret: the API keys and
 # Credentials live in the data directory.
 
@@ -8,7 +8,7 @@ Documentation=https://github.com/deankerr/iirc#run-it-as-a-service
 
 [Service]
 Type=exec
-ExecStart=%h/.local/bin/iirc daemon --data-dir %h/.local/share/iirc --web
+ExecStart=%h/.local/bin/iirc daemon --data-dir %h/.local/share/iirc
 Restart=on-failure
 RestartSec=5s
 # A stop takes about 5.5 s with storage that answers promptly, and SIGTERM is how the Daemon

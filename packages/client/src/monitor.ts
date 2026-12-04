@@ -31,7 +31,7 @@ import { online } from "./acts.ts";
 import { pruneUsers, see } from "./channels.ts";
 import type { Arrival } from "./feature.ts";
 import type { Fact } from "./known.ts";
-import type { Activity, Closable, News, Where } from "./news.ts";
+import type { Activity, News, Where } from "./news.ts";
 import { reclaim, wantedBack } from "./reclaim.ts";
 import type { Run } from "./run.ts";
 import { folder, ignore, send, updateOpen } from "./run.ts";
@@ -114,22 +114,6 @@ const afterRename = (
   return next;
 };
 
-// Closing a partner's Timeline removes them.
-const afterClose = (
-  partners: ReadonlyMap<string, string>,
-  where: Closable
-): Map<string, string> | undefined => {
-  if (where._tag !== "Direct" || !partners.has(where.key)) {
-    return undefined;
-  }
-
-  const next = new Map(partners);
-
-  next.delete(where.key);
-
-  return next;
-};
-
 // One News folded into the partners, as a projection folds it into Timelines, or
 // `undefined` when it changes none of them.
 const partnersAfter = (
@@ -145,10 +129,6 @@ const partnersAfter = (
     return afterRename(partners, news.where);
   }
 
-  if (news._tag === "TimelineClosed") {
-    return afterClose(partners, news.where);
-  }
-
   if (news._tag === "Refolded") {
     return rekeyed(partners, (_key, name) => [casefold(news.casemapping, name), name]);
   }
@@ -158,9 +138,8 @@ const partnersAfter = (
 
 /**
  * Folds the step's News into the open Direct Message partners: a Message that opens a
- * partner's Timeline adds them or makes them most recent, a rename moves them, closing
- * their Timeline removes them, a new casemapping folds their keys again, and removing
- * the Network clears them. Past the bound, the least recently messaged are dropped.
+ * partner's Timeline adds them or makes them most recent, a rename moves them, a new
+ * casemapping folds their keys again, and removing the Network clears them. Past the bound, the least recently messaged are dropped.
  * @param run - The step, with its News gathered.
  */
 const followPartners = (run: Run): void => {

@@ -7,8 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "bun --bun vitest run --exclude 'src/e2e/**'",
-    "e2e": "bun --bun vitest run src/e2e"
+    "test": "bun --bun vitest run"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
@@ -25,8 +24,7 @@
     "@iirc/transport-bun": "workspace:*",
     "@iirc/uploads": "workspace:*",
     "@iirc/vault-file": "workspace:*",
-    "effect": "catalog:",
-    "entities": "8.1.0"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

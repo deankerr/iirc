@@ -165,13 +165,10 @@ const EndReason = Schema.TaggedUnion({
   Upgrading: { port: Int },
 });
 
-const NickSpan = Schema.Struct({ end: Int, start: Int });
-
 const Delivery = Schema.TaggedUnion({
   Confirmed: {
     at: Fact(Instant),
     id: Fact(MessageId),
-    nicks: Schema.Array(NickSpan),
     text: Schema.String,
   },
   Pending: {},
@@ -219,7 +216,6 @@ const Content = exactly<Content>()(
       id: Fact(MessageId),
       kind: SayKind,
       live: Schema.Boolean,
-      nicks: Schema.Array(NickSpan),
       ours: Schema.UndefinedOr(Schema.Struct({ delivery: Delivery, intent: IntentId })),
       prefix: Schema.UndefinedOr(Schema.String),
       sender: Schema.String,
@@ -280,15 +276,12 @@ const Count = Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 /**
  * A Timeline, with its latest item's position, its Read Marker, its head's last change,
- * whether its Network was removed, whether it is closed, and its counts, flat.
+ * whether its Network was removed, and its counts, flat.
  */
 export const SummaryRow = Schema.toCodecJson(
   Schema.Struct({
     activity: Count,
-    botDirect: Count,
-    botMessages: Count,
     changed: Int,
-    closed: Schema.BooleanFromBit,
     direct: Count,
     head: Schema.UndefinedOr(Int),
     highlights: Count,

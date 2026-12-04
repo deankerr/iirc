@@ -5,8 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./options": "./src/options.ts",
-    "./ui": "./src/ui.ts"
+    "./options": "./src/options.ts"
   },
   "scripts": {
     "test": "bun --bun vitest run"

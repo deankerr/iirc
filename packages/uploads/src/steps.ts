@@ -60,17 +60,13 @@ const inOwnFormat = (image: Bun.Image, type: string, bytes: Uint8Array) => {
   return isLosslessWebp(bytes) ? image.webp({ lossless: true }) : image.webp({ quality: 85 });
 };
 
-/** Refuses a HEIC or HEIF, which most browsers cannot show and iirc does not convert. */
+/** Refuses a HEIC or HEIF, which few programs can show and iirc does not convert. */
 const refuseHeic: Step = {
   applies: (detected) => detected.type === "image/heic",
   name: "refuse-heic",
   needs: "head",
-  run: () =>
-    Effect.fail(
-      new UploadRefused({
-        reason: "HEIC images can't be shown in most browsers. Send a JPEG instead.",
-      })
-    ),
+  run: ({ detected }) =>
+    Effect.fail(new UploadRefused({ reason: { _tag: "UnsupportedType", type: detected.type } })),
 };
 
 /**
@@ -108,8 +104,8 @@ const image: Step = {
           new UploadRefused({
             reason:
               code === "ERR_IMAGE_TOO_MANY_PIXELS"
-                ? `The image is larger than ${maxPixels / 1_000_000} megapixels.`
-                : "The image can't be read. It may be damaged.",
+                ? { _tag: "TooManyPixels", maxPixels }
+                : { _tag: "Unreadable" },
           })
       )
     );

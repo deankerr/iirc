@@ -35,7 +35,6 @@ import { Base64Url } from "effect/encoding";
 
 import { NetworkId } from "./network-id.ts";
 import { OwnerInForce } from "./options.ts";
-import { UiInForce } from "./ui.ts";
 
 /**
  * Text a Network or someone on it chose, rather than the Owner or the Daemon: what was
@@ -282,17 +281,6 @@ export const ReadRequest = Schema.Struct({
 export type ReadRequest = typeof ReadRequest.Type;
 
 /**
- * Which Timeline the Owner closes: a Target, a Channel or a Direct Message partner named as
- * a `say` names one. The Network's own is never closed.
- */
-export const CloseRequest = Schema.Struct({
-  target: SayText.check(Schema.isNonEmpty()),
-});
-
-/** The decoded form of {@link CloseRequest}. */
-export type CloseRequest = typeof CloseRequest.Type;
-
-/**
  * How far the Owner has read a Timeline named by its id: up to the instant `read`, in
  * milliseconds since the Unix epoch, as {@link ReadRequest} reads a Target's.
  */
@@ -304,14 +292,6 @@ export type TimelineReadRequest = typeof TimelineReadRequest.Type;
 /** A Credential's value, `Redacted` from the moment it is decoded, and never sent back. */
 export const CredentialValue = Schema.Struct({
   value: Schema.RedactedFromValue(Schema.String.check(Schema.isNonEmpty())),
-});
-
-/**
- * An API key, given once to sign a browser in. It is `Redacted` from the moment it is
- * decoded, and never sent back.
- */
-export const SignInRequest = Schema.Struct({
-  key: Schema.RedactedFromValue(Schema.String.check(Schema.isNonEmpty())),
 });
 
 /** The names of the Credentials held, never their values. */
@@ -398,28 +378,6 @@ export const Acted = Schema.Union([
 
 /** The decoded form of {@link Acted}. */
 export type Acted = typeof Acted.Type;
-
-/**
- * Why the Client closed nothing in the step that took a `close`: `Joined`, a Channel Self
- * is in as it was stepped, named as the Client resolved the Target, or `NoTimeline`, a Target that names no one Timeline.
- */
-export const CloseRefusal = Schema.TaggedUnion({ Joined: { channel: Untrusted }, NoTimeline: {} });
-
-/** The decoded form of {@link CloseRefusal}. */
-export type CloseRefusal = typeof CloseRefusal.Type;
-
-/**
- * What a `close` answers, once it is journaled and stepped: `Closed`, its Timeline reported
- * closed, or `Refused`, by the Client in that same step. It is the step's own decision, so
- * a Channel joined after the caller last looked is `Refused` with `Joined`.
- */
-export const Closed = Schema.Union([
-  Schema.TaggedStruct("Closed", { sequence: Sequence }),
-  Schema.TaggedStruct("Refused", { reason: CloseRefusal, sequence: Sequence }),
-]);
-
-/** The decoded form of {@link Closed}. */
-export type Closed = typeof Closed.Type;
 
 /**
  * Whether a `say` or an `act` under an intent was journaled. `Journaled` means it is
@@ -638,7 +596,6 @@ const unparseableReasons = everyOf<UnparseableReason>()(["Empty", "NoCommand"]);
 
 const inputTags = everyOf<Input["_tag"]>()([
   "Act",
-  "CloseTimeline",
   "Closed",
   "Configured",
   "Fired",
@@ -660,10 +617,8 @@ const inputTags = everyOf<Input["_tag"]>()([
 export const IgnoredReason = Schema.TaggedUnion({
   Endless: { command: Untrusted },
   FeatureFailed: { feature: Schema.String },
-  /** A `close` of a Channel Self is in, which stays open while Self is there, named as the Client checked it. */
-  Joined: { channel: Untrusted },
   Malformed: { command: Untrusted },
-  /** A `read` or a `close` whose Target names no one Timeline, such as a list or a mask. */
+  /** A `read` whose Target names no one Timeline, such as a list or a mask. */
   NoTimeline: {},
   NotNow: { input: Schema.Literals(inputTags) },
   StaleConnection: { connection: ConnectionId },
@@ -713,18 +668,6 @@ export const Marked = Schema.TaggedUnion({
 
 /** The decoded form of {@link Marked}. */
 export type Marked = typeof Marked.Type;
-
-/**
- * A Timeline the Owner can close: a Channel's, or a Direct Message partner's, which is
- * always `existing`, since closing starts no Timeline.
- */
-export const Closable = Schema.TaggedUnion({
-  Channel: Named.fields,
-  Direct: { ...Named.fields, existing: Schema.Boolean },
-});
-
-/** The decoded form of {@link Closable}. */
-export type Closable = typeof Closable.Type;
 
 /**
  * What an action of the Owner's tried, in short: its kind and the names the Owner gave
@@ -960,18 +903,6 @@ export const LookedAnswer = Schema.Union([
 /** The decoded form of {@link LookedAnswer}. */
 export type LookedAnswer = typeof LookedAnswer.Type;
 
-/**
- * A span of a Message's text that names a User who counts: UTF-16 offsets into its text
- * with formatting stripped, `start` inclusive and `end` exclusive.
- */
-export const NickSpan = Schema.Struct({
-  end: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-});
-
-/** The decoded form of {@link NickSpan}. */
-export type NickSpan = typeof NickSpan.Type;
-
 /** What happened in one step, as the Client's News says it. */
 export const News = Schema.TaggedUnion({
   Activity: {
@@ -993,8 +924,6 @@ export const News = Schema.TaggedUnion({
     at: Fact(Instant),
     id: Fact(MessageId),
     intent: IntentId,
-    /** The spans of its `text` that name a User who counts. */
-    nicks: Schema.Array(NickSpan),
     text: Untrusted,
   },
   /**
@@ -1026,12 +955,6 @@ export const News = Schema.TaggedUnion({
     ignored: Schema.Array(IgnoreMask),
     kind: SayKind,
     live: Schema.Boolean,
-    /**
-     * The spans of its `text` that name a User who counts, in order and never overlapping:
-     * the members of its Channel, or Self and the partner of a Direct Message, as they were
-     * when it was said.
-     */
-    nicks: Schema.Array(NickSpan),
     ours: Schema.NullOr(Schema.Struct({ echo: Schema.Boolean, intent: IntentId })),
     /**
      * The symbol of the highest prefix its sender held in the Channel when it was said, by
@@ -1069,11 +992,6 @@ export const News = Schema.TaggedUnion({
   Refused: { action: Schema.NullOr(RefusedAction), intent: IntentId, reason: RefusedReason },
   SessionBegan: { at: Instant, nick: Untrusted },
   SessionEnded: { at: Instant, reason: EndReason },
-  /**
-   * The Owner closed a Timeline: a Channel's or a Direct Message partner's, keyed as
-   * `where` keys it. A Timeline's `closed` says whether it still is.
-   */
-  TimelineClosed: { where: Closable },
   /**
    * The Owner stopped ignoring masks, folded: what only these hid is shown again. A mask
    * respelt in another case is the same mask, and is no news.
@@ -1116,48 +1034,19 @@ export const NewsEvent = Schema.Union([
 /** The decoded form of {@link NewsEvent}. */
 export type NewsEvent = typeof NewsEvent.Type;
 
-// The options under `ui`.
+// The options.
 
 /**
- * A value for one `ui` option, as JSON, which the Daemon parses by that option's Schema, so
- * the contract lists no body for each option, and a new option needs no new route.
- */
-export const UiValue = Schema.Struct({ value: Schema.Json });
-
-/**
- * One event of the `ui` options' stream. `changed` carries the options in force, whole,
- * and the sequence of the last Change as its id, so a Frontend resumes after it and misses
- * nothing: each Change is the whole value of one option, so the latest options say all.
- * `heartbeat` says the stream is alive, and carries no id. The stream is its own, not News,
- * which is each Network's, nor the Timelines' changes, whose places are the projection's.
- */
-export const UiEvent = Schema.Union([
-  Schema.Struct({
-    data: Schema.fromJsonString(UiInForce),
-    event: Schema.Literal("changed"),
-    id: After,
-  }),
-  Schema.Struct({
-    data: Schema.fromJsonString(Schema.Struct({})),
-    event: Schema.Literal("heartbeat"),
-  }),
-]);
-
-/** The decoded form of {@link UiEvent}. */
-export type UiEvent = typeof UiEvent.Type;
-
-// The options beyond `ui`.
-
-/**
- * A value for one option, as JSON, which the Daemon parses by that option's Schema, as
- * {@link UiValue} is.
+ * A value for one option, as JSON, which the Daemon parses by that option's Schema, so the
+ * contract lists no body for each option, and a new option needs no new route.
  */
 export const OptionValue = Schema.Struct({ value: Schema.Json });
 
 /**
- * One event of the stream of the options beyond `ui`, as {@link UiEvent}'s
- * are: `changed` carries the options in force, whole, with the sequence of the last Change
- * of one as its id, and `heartbeat` says the stream is alive.
+ * One event of the options' stream. `changed` carries the options in force, whole, and the
+ * sequence of the last Change of one as its id, so a Frontend resumes after it and misses
+ * nothing: each Change is the whole value of one option, so the latest options say all.
+ * `heartbeat` says the stream is alive, and carries no id.
  */
 export const OptionsEvent = Schema.Union([
   Schema.Struct({
@@ -1387,8 +1276,6 @@ export const Delivery = Schema.TaggedUnion({
   Confirmed: {
     at: Fact(Instant),
     id: Fact(MessageId),
-    /** The spans of its `text` that name a User who counts. */
-    nicks: Schema.Array(NickSpan),
     text: Untrusted,
   },
   /** Sent, and the Ircd will echo it, which has not come yet. */
@@ -1440,12 +1327,6 @@ export const ItemContent = Schema.TaggedUnion({
     id: Fact(MessageId),
     kind: SayKind,
     live: Schema.Boolean,
-    /**
-     * The spans of its `text` that name a User who counts, in order and never overlapping,
-     * as UTF-16 offsets into the text with formatting stripped. They are fixed when it is
-     * said.
-     */
-    nicks: Schema.Array(NickSpan),
     ours: Schema.NullOr(Schema.Struct({ delivery: Delivery, intent: IntentId })),
     /**
      * The symbol of the highest prefix its sender held in the Channel when it was said, by
@@ -1523,15 +1404,11 @@ const UnreadCount = Schema.Int.check(Schema.isBetween({ maximum: unreadCap + 1, 
  */
 export const Unread = Schema.Struct({
   activity: UnreadCount,
-  /** What `direct` leaves out: how many Direct Messages a bot said. */
-  botDirect: UnreadCount,
-  /** What `messages` leaves out: how many Messages a bot said. A Highlight is never told apart. */
-  botMessages: UnreadCount,
   direct: UnreadCount,
   highlights: UnreadCount,
   messages: UnreadCount,
 }).annotate({
-  description: `How many items of each level come after the read marker, up to ${unreadCap}, and ${unreadCap + 1} for more, each counted once: a bot's direct messages and messages are in botDirect and botMessages, not in direct and messages.`,
+  description: `How many items of each level come after the read marker, up to ${unreadCap}, and ${unreadCap + 1} for more, each counted once.`,
 });
 
 /** The decoded form of {@link Unread}. */
@@ -1546,14 +1423,11 @@ export type Unread = typeof Unread.Type;
  * Channel, or of whether its partner is on the Network, in a way no item says, `null`
  * before any, so a Frontend following the changes reads the Channel's head, or `known`,
  * again, `removed` whether its Network was removed with its
- * Timelines kept, so it is read and never said to, `closed` whether the Owner closed it
- * and nothing has arrived in it since, so a Frontend leaves it out of the Sidebar until
- * something does, and `changed` the last step that changed it, its Read Marker, its head,
- * whether it is closed, or any of its items.
+ * Timelines kept, so it is read and never said to, and `changed` the last step that
+ * changed it, its Read Marker, its head, or any of its items.
  */
 export const Timeline = Schema.Struct({
   changed: Sequence,
-  closed: Schema.Boolean,
   detached: Schema.Boolean,
   head: Schema.NullOr(Sequence),
   id: TimelineId,
@@ -1803,20 +1677,6 @@ export const TimelineChangesEvent = Schema.Union([
 
 /** The decoded form of {@link TimelineChangesEvent}. */
 export type TimelineChangesEvent = typeof TimelineChangesEvent.Type;
-
-// Exporting a Timeline.
-
-/**
- * Which of a Timeline's items an export gives: those whose position's time is at or after
- * `since` and before `until`, or the whole Timeline when neither is given.
- */
-export const ExportQuery = Schema.Struct({
-  since: Schema.optionalKey(InstantFromString),
-  until: Schema.optionalKey(InstantFromString),
-});
-
-/** The decoded form of {@link ExportQuery}. */
-export type ExportQuery = typeof ExportQuery.Type;
 
 // Knowledge.
 

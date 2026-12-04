@@ -1,26 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // The tsconfig plugin name is served by @effect/tsgo, not its own package. The fonts are
-  // read only by url() in apps/web/src/theme/fonts.css, which knip does not follow.
-  "ignoreDependencies": [
-    "@effect/language-service",
-    "@fontsource-variable/atkinson-hyperlegible-mono",
-    "@fontsource-variable/atkinson-hyperlegible-next",
-    "@fontsource-variable/ibm-plex-sans",
-    "@fontsource-variable/inter",
-    "@fontsource-variable/jetbrains-mono",
-    "@fontsource-variable/source-code-pro",
-    "@fontsource-variable/source-sans-3",
-    "@fontsource/commit-mono",
-    "@fontsource/ibm-plex-mono",
-  ],
-  // TypeScript reads these for the class names each CSS Module exports; nothing imports them.
-  "ignore": ["apps/web/src/**/*.module.d.css.ts"],
-  // A test runs this as a process of its own, by its path, which knip does not follow, and
-  // each development page, of Previews and of uploads, is its own HTML entry, which the build
-  // leaves out.
+  // The tsconfig plugin name is served by @effect/tsgo, not its own package.
+  "ignoreDependencies": ["@effect/language-service"],
+  // A test runs each of these as a process of its own, by its path, which knip does not
+  // follow.
   "workspaces": {
-    "apps/web": { "entry": ["src/previews/development.tsx", "src/uploads/development.tsx"] },
+    "apps/iirc": { "entry": ["build.ts"] },
     "packages/timeline-store-sqlite": { "entry": ["src/fold-messages.fixture.ts"] },
   },
 }

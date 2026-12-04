@@ -1,4 +1,4 @@
-# iirc as an image: the Daemon with the web frontend built in.
+# iirc as an image: the Daemon.
 # Built from a checkout and never published: docker compose build, or docker build -t iirc .
 
 # The Bun that package.json pins, which compiles the executable as build:iirc does.
@@ -18,8 +18,8 @@ RUN useradd --uid 1000 --user-group --no-create-home --home-dir /var/lib/iirc \
   && install -d -m 0700 -o iirc -g iirc /var/lib/iirc
 COPY --from=build /src/dist/iirc /usr/local/bin/iirc
 USER iirc:iirc
-# The API and the web frontend, then the Link listener, once uploads.listen names it.
+# The API, then the Link listener, once uploads.listen names it.
 EXPOSE 7667 7668
 ENTRYPOINT ["/usr/local/bin/iirc"]
 # Every address inside the container: the Compose file decides what the machine publishes.
-CMD ["daemon", "--data-dir", "/var/lib/iirc", "--listen", "0.0.0.0:7667", "--web"]
+CMD ["daemon", "--data-dir", "/var/lib/iirc", "--listen", "0.0.0.0:7667"]

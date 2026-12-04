@@ -6,7 +6,7 @@
  */
 export { defaultListen, layerDaemon, layerLogger, version } from "./daemon.ts";
 
-export type { Beside, DaemonOptions, Listen } from "./daemon.ts";
+export type { DaemonOptions, Listen } from "./daemon.ts";
 
 export { ApiHandlers, ApiRoutes, ChangesPage, Heartbeat, maxBodySize } from "./handlers.ts";
 
@@ -14,11 +14,7 @@ export { ApiKeys, createKey, KeyExists, KeyName, KeysUnreadable, KeysUnwritable 
 
 export type { HeldKey } from "./keys.ts";
 
-export { SignIns, SignInsUnreadable, SignInsUnwritable } from "./sign-ins.ts";
-
 export { Projector, layerProjector } from "./projector.ts";
-
-export { UiChangedSince, UiConfiguration, layerUiConfiguration } from "./ui.ts";
 
 export { OptionsChangedSince, OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
 

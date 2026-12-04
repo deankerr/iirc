@@ -1,7 +1,6 @@
 /**
  * The contract every Frontend drives the Daemon through. Every route is under `/api`, and
- * every one but signing a browser in and out, and asking whether the Daemon is well,
- * needs a key or a sign-in.
+ * every one but asking whether the Daemon is well needs a key.
  *
  * @packageDocumentation
  */
@@ -21,25 +20,21 @@ import {
 
 import {
   ConfigurationChanged,
-  CrossOrigin,
   InvalidRequest,
   JournalFailed,
   LifeChanged,
   NetworkStopped,
   NotAChannel,
   NotInChannel,
-  SignInsFailed,
   TimelinesFailed,
   TimelinesKept,
   OptionsChanged,
-  UiChanged,
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
   VaultFailed,
 } from "./errors.ts";
 import { Unwell, Well } from "./health.ts";
-import { LinkRead, LinkReadQuery } from "./links.ts";
 import { OwnerInForce, OwnerOptionName } from "./options.ts";
 import {
   Acted,
@@ -47,13 +42,10 @@ import {
   After,
   CallerIntent,
   ChannelHeader,
-  Closed,
-  CloseRequest,
   ConfigurationInForce,
   CredentialNames,
   CredentialPathName,
   CredentialValue,
-  ExportQuery,
   IfSequence,
   Journaled,
   Knowledge,
@@ -82,18 +74,14 @@ import {
   SearchQuery,
   SearchResults,
   SequenceFromString,
-  SignInRequest,
   TimelineChangesEvent,
   TimelineList,
   TimelineWindow,
   OptionValue,
   OptionsEvent,
-  UiEvent,
-  UiValue,
   WindowQuery,
 } from "./schemas.ts";
 import { TailEvent, TailRead } from "./tail.ts";
-import { UiInForce, UiOptionName } from "./ui.ts";
 
 /**
  * How the API parses a request: a key nothing reads, such as a misspelt field of a
@@ -101,33 +89,19 @@ import { UiInForce, UiOptionName } from "./ui.ts";
  */
 export const requestParseOptions = { onExcessProperty: "error" } as const;
 
-/**
- * The name of the key a request came with, or that its sign-in was made with,
- * which its handler acts for.
- */
+/** The name of the key a request came with, which its handler acts for. */
 export class Caller extends Context.Service<Caller, { readonly key: string }>()(
   "@iirc/api/Caller"
 ) {}
 
-/** The cookie a sign-in travels in. It names the sign-in, never a key. */
-export const signInCookie = "iirc_sign_in";
-
-/**
- * Checks the key in `Authorization: Bearer`, or else the sign-in in the
- * {@link signInCookie} cookie, and provides {@link Caller} either way. A request the
- * cookie carries that changes something must come from the Daemon's own origin, or it is
- * {@link CrossOrigin}.
- */
+/** Checks the key in `Authorization: Bearer`, and provides {@link Caller}. */
 // oxlint-disable-next-line effecttsgo/leaking-requirements -- A security middleware runs inside the request, which it may read, as Effect's own `HttpApiMiddlewareSecurity` type says.
 export class Authorization extends HttpApiMiddleware.Service<Authorization, { provides: Caller }>()(
   "@iirc/api/Authorization",
   {
-    error: [Unauthorized, CrossOrigin],
+    error: Unauthorized,
     requiredForClient: true,
-    security: {
-      bearer: HttpApiSecurity.bearer,
-      signIn: HttpApiSecurity.apiKey({ in: "cookie", key: signInCookie }),
-    },
+    security: { bearer: HttpApiSecurity.bearer },
   }
 ) {}
 
@@ -197,12 +171,6 @@ export class NetworksGroup extends HttpApiGroup.make("networks")
       payload: ReadRequest,
       success: Journaled,
     }),
-    HttpApiEndpoint.post("close", "/networks/:network/close", {
-      error: [UnknownNetwork, NetworkStopped],
-      params: NetworkPath,
-      payload: CloseRequest,
-      success: Closed,
-    }),
     HttpApiEndpoint.post("retry", "/networks/:network/retry", {
       error: [UnknownNetwork, NetworkStopped],
       params: NetworkPath,
@@ -242,8 +210,7 @@ export class NewsGroup extends HttpApiGroup.make("news")
  * Each read says the projection version and the last step folded into what it gave, to
  * follow the changes after. A Channel's Timeline also gives its head and its members, a
  * page at a time, as the Client knows them now. A search finds Messages by their text, a
- * page at a time, newest first. A Timeline, or a range of time in it, is exported as plain
- * text, one line an item, read from the store as it is sent. Whether the Timelines are being folded at all is followed
+ * page at a time, newest first. Whether the Timelines are being folded at all is followed
  * as Server-Sent Events too, since a failure stops the folding until the Daemon restarts.
  * Each read is a route of its own, not a field of News, so a Frontend that follows Timelines
  * never reads News, and one that follows News never pays for Timelines.
@@ -287,12 +254,6 @@ export class TimelinesGroup extends HttpApiGroup.make("timelines")
       query: LocateQuery,
       success: Located,
     }),
-    HttpApiEndpoint.get("export", "/timelines/:timeline/export", {
-      error: [UnknownTimeline, TimelinesFailed],
-      params: { timeline: TimelineId },
-      query: ExportQuery,
-      success: HttpApiSchema.StreamUint8Array({ contentType: "text/plain; charset=utf-8" }),
-    }),
     HttpApiEndpoint.get("search", "/search", {
       error: [UnknownNetwork, UnknownTimeline, TimelinesFailed],
       query: SearchQuery,
@@ -303,52 +264,17 @@ export class TimelinesGroup extends HttpApiGroup.make("timelines")
       params: { timeline: TimelineId },
       payload: TimelineReadRequest,
       success: Journaled,
-    }),
-    HttpApiEndpoint.post("close", "/timelines/:timeline/close", {
-      error: [UnknownTimeline, NetworkStopped, TimelinesFailed, JournalFailed],
-      params: { timeline: TimelineId },
-      success: Closed,
     })
   )
   .middleware(Authorization) {}
 
-// A change of an option names the sequence it was made from, under `ui` or elsewhere.
-const UiQuery = { ifSequence: Schema.optionalKey(IfSequence) };
+// A change of an option names the sequence it was made from.
+const OptionQuery = { ifSequence: Schema.optionalKey(IfSequence) };
 
 /**
- * The options under `ui`, which belong to the Owner rather than to any Network and are
- * shared by every device: read whole, set or unset one at a time, made from the options
- * read, and followed as Server-Sent Events, the options whole each time they change.
- */
-export class UiGroup extends HttpApiGroup.make("ui")
-  .add(
-    HttpApiEndpoint.get("read", "/ui", { success: UiInForce }),
-    HttpApiEndpoint.get("changes", "/ui/changes", {
-      headers: { "last-event-id": Schema.optionalKey(After) },
-      query: { after: Schema.optionalKey(After) },
-      success: HttpApiSchema.StreamSse({ error: JournalFailed, events: UiEvent }),
-    }),
-    HttpApiEndpoint.put("set", "/ui/:option", {
-      error: [UiChanged, JournalFailed],
-      params: { option: UiOptionName },
-      payload: UiValue,
-      query: UiQuery,
-      success: Journaled,
-    }),
-    HttpApiEndpoint.delete("unset", "/ui/:option", {
-      error: [UiChanged, JournalFailed],
-      params: { option: UiOptionName },
-      query: UiQuery,
-      success: Journaled,
-    })
-  )
-  .middleware(Authorization) {}
-
-/**
- * The Owner's options beyond `ui`, each by its full name, such as
- * `storage.s3.bucket`, as the `ui` group's are: read whole, set or unset one at a time, made
- * from the options read, and followed as Server-Sent Events, the options whole each time
- * they change.
+ * The Owner's options, each by its full name, such as `storage.s3.bucket`: read whole, set
+ * or unset one at a time, made from the options read, and followed as Server-Sent Events,
+ * the options whole each time they change.
  */
 export class OptionsGroup extends HttpApiGroup.make("options")
   .add(
@@ -362,29 +288,14 @@ export class OptionsGroup extends HttpApiGroup.make("options")
       error: [OptionsChanged, JournalFailed],
       params: { option: OwnerOptionName },
       payload: OptionValue,
-      query: UiQuery,
+      query: OptionQuery,
       success: Journaled,
     }),
     HttpApiEndpoint.delete("unset", "/options/:option", {
       error: [OptionsChanged, JournalFailed],
       params: { option: OwnerOptionName },
-      query: UiQuery,
+      query: OptionQuery,
       success: Journaled,
-    })
-  )
-  .middleware(Authorization) {}
-
-/**
- * Links: the Daemon reads one, when asked, and answers what it found there. The answer
- * carries cache headers, so a browser asks again only once it expires. Since a read reaches an
- * address the caller picks, a sign-in counts only from the Daemon's own origin, as for a
- * request that changes something.
- */
-export class LinksGroup extends HttpApiGroup.make("links")
-  .add(
-    HttpApiEndpoint.get("read", "/links/read", {
-      query: LinkReadQuery,
-      success: LinkRead,
     })
   )
   .middleware(Authorization) {}
@@ -424,26 +335,8 @@ export class CredentialsGroup extends HttpApiGroup.make("credentials")
   .middleware(Authorization) {}
 
 /**
- * A browser signs in: it gives a key once, for a sign-in in an `HttpOnly`
- * cookie, since a browser never holds a key in script and an `EventSource` cannot send
- * `Authorization`. Neither route needs the key check, since this is where a browser gets
- * what it presents.
- */
-export class SignInGroup extends HttpApiGroup.make("signIn").add(
-  HttpApiEndpoint.post("signIn", "/sign-in", {
-    error: [Unauthorized, CrossOrigin, SignInsFailed],
-    payload: SignInRequest,
-    success: HttpApiSchema.NoContent,
-  }),
-  HttpApiEndpoint.delete("signOut", "/sign-in", {
-    error: [CrossOrigin, SignInsFailed],
-    success: HttpApiSchema.NoContent,
-  })
-) {}
-
-/**
  * Whether the Daemon is well, for a health check or a service manager on its machine,
- * with no key or sign-in, since it says nothing a Frontend reads but that a part stopped.
+ * with no key, since it says nothing a Frontend reads but that a part stopped.
  */
 export class HealthGroup extends HttpApiGroup.make("health").add(
   HttpApiEndpoint.get("health", "/health", { error: Unwell, success: Well })
@@ -452,14 +345,11 @@ export class HealthGroup extends HttpApiGroup.make("health").add(
 /** The Daemon's API. */
 export class DaemonApi extends HttpApi.make("iirc")
   .add(HealthGroup)
-  .add(SignInGroup)
   .add(NetworksGroup)
   .add(NewsGroup)
   .add(TimelinesGroup)
-  .add(UiGroup)
   .add(OptionsGroup)
   .add(UploadsGroup.middleware(Authorization))
-  .add(LinksGroup)
   .add(CredentialsGroup)
   .add(TailGroup)
   .middleware(RequestValidation)

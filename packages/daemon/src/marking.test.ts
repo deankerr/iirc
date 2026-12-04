@@ -12,7 +12,6 @@ const life = Sequence.make(7);
 
 const summary = (kind: Kind, key: string | null): Summary => ({
   changed: 1,
-  closed: false,
   head: undefined,
   id: Schema.decodeSync(TimelineId)("00000000000007-00000000-00000001"),
   key,
@@ -24,7 +23,7 @@ const summary = (kind: Kind, key: string | null): Summary => ({
   read: undefined,
   // What the store last folded, which may lag a removal the Runtime already made.
   removed: false,
-  unread: { activity: 0, botDirect: 0, botMessages: 0, direct: 0, highlights: 0, messages: 0 },
+  unread: { activity: 0, direct: 0, highlights: 0, messages: 0 },
 });
 
 const live: Living = { _tag: "Live", life, status: { _tag: "Running" } };

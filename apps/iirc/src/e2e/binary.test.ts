@@ -1,22 +1,15 @@
-/// <reference lib="dom" />
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Schema } from "effect";
-import { chromium } from "playwright";
-import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { raw, run, startDaemon, watchedPage } from "./daemon.ts";
+import { run, startDaemon } from "./daemon.ts";
 
 const app = path.join(import.meta.dirname, "..", "..");
-const web = path.join(app, "..", "web", "dist");
 const unit = path.join(app, "systemd", "iirc.service");
 const analyze = Bun.which("systemd-analyze");
-
-const contentSecurityPolicy =
-  "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://www.youtube.com https://api.fxtwitter.com; img-src 'self' data: blob: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /**
  * A loopback port that takes one Connection and keeps every Line it is sent, and answers
@@ -64,210 +57,28 @@ const listenAsIrcd = () => {
 /**
  * Compiles `iirc` with `build.ts`, as `bun run build:iirc` does.
  * @param outfile - Where the executable goes.
- * @param args - More arguments, such as `--no-web`.
  */
-const build = async (outfile: string, ...args: readonly string[]) => {
-  const built = await run(["bun", path.join(app, "build.ts")], "--outfile", outfile, ...args);
+const build = async (outfile: string) => {
+  const built = await run(["bun", path.join(app, "build.ts")], "--outfile", outfile);
 
   if (built.code !== 0) {
     throw new Error(`iirc did not compile: ${built.stderr}`);
   }
 };
 
-/**
- * A response's status line and headers, without its body.
- * @param response - The whole response, as text.
- * @returns The status, and whether a body follows.
- */
-const statusOf = (response: string) => ({
-  empty: /\r\ncontent-length: 0\r\n/iu.test(response),
-  status: response.split(" ", 2)[1],
-});
-
-/**
- * The headers a served file is judged by.
- * @param response - The response.
- * @returns Its type, cache header, CSP, and validators.
- */
-const headersOf = (response: Response) => ({
-  cacheControl: response.headers.get("cache-control"),
-  csp: response.headers.get("content-security-policy"),
-  etag: response.headers.get("etag"),
-  lastModified: response.headers.get("last-modified"),
-  type: response.headers.get("content-type"),
-});
-
 describe("the compiled iirc", () => {
-  let browser: Browser;
   let directory: string;
   let iirc: string;
-  let bare: string;
 
   beforeAll(async () => {
     directory = mkdtempSync(path.join(tmpdir(), "iirc-binary-e2e-"));
     iirc = path.join(directory, "iirc");
-    bare = path.join(directory, "iirc-no-web");
-    [browser] = await Promise.all([chromium.launch(), build(iirc), build(bare, "--no-web")]);
+    await build(iirc);
   }, 120_000);
 
-  afterAll(async () => {
-    await browser.close();
+  afterAll(() => {
     rmSync(directory, { force: true, recursive: true });
   });
-
-  it("refuses --web in one line when built without the web frontend", async () => {
-    const refused = await run(
-      [bare],
-      "daemon",
-      "--data-dir",
-      path.join(directory, "bare"),
-      "--web"
-    );
-
-    expect(refused).toStrictEqual({
-      code: 1,
-      stderr:
-        "This build of iirc has no built-in web app, so --web needs a directory, such as --web=apps/web/dist.\n",
-      stdout: "",
-    });
-  });
-
-  it(
-    "serves the web frontend built into it beside the API, and a browser signs in",
-    { timeout: 60_000 },
-    async () => {
-      const dataDir = path.join(directory, "data");
-      const created = await run([iirc], "key", "create", "browser", "--data-dir", dataDir);
-      const key = created.stdout.trim();
-      const { base, child } = await startDaemon([iirc], dataDir, "--web");
-
-      try {
-        const indexHtml = readFileSync(path.join(web, "index.html"), "utf-8");
-
-        const script = /<script[^>]+src="\/(?<asset>assets\/[^"]+\.js)"/u.exec(indexHtml)?.groups
-          ?.asset;
-
-        if (script === undefined) {
-          throw new Error("the built index.html names no script under assets/");
-        }
-
-        // A font, which the page fetches only once it is chosen.
-        const fontFile = readdirSync(path.join(web, "assets")).find((file) =>
-          file.endsWith(".woff2")
-        );
-
-        if (fontFile === undefined) {
-          throw new Error("the built web frontend holds no font under assets/");
-        }
-
-        const index = await fetch(base, { headers: { accept: "text/html" } });
-        const asset = await fetch(`${base}/${script}`);
-        const font = await fetch(`${base}/assets/${fontFile}`);
-
-        const served = {
-          asset: {
-            ...headersOf(asset),
-            same: (await asset.text()) === readFileSync(path.join(web, script), "utf-8"),
-          },
-          font: {
-            ...headersOf(font),
-            same: Buffer.from(await font.arrayBuffer()).equals(
-              readFileSync(path.join(web, "assets", fontFile))
-            ),
-          },
-          index: { ...headersOf(index), same: (await index.text()) === indexHtml },
-        };
-
-        const authorized = await fetch(`${base}/api/networks`, {
-          headers: { authorization: `Bearer ${key}` },
-        });
-
-        const unauthorized = await fetch(`${base}/api/networks`);
-
-        const api = {
-          authorized: await authorized.text(),
-          missing: statusOf(await raw(base, "/api/nope", "text/html")),
-          unauthorized: unauthorized.status,
-        };
-
-        // Out of the embedded tree, by `..` plain and escaped, towards the system's files and
-        // towards the program itself, which Bun keeps beside the tree as `iirc`.
-        const traversals = await Promise.all(
-          [
-            "/../../../../etc/ld.so.conf",
-            "/..%2f..%2f..%2f..%2fetc/ld.so.conf",
-            "/assets/%2e%2e/%2e%2e/%2e%2e/etc/ld.so.conf",
-            "/../iirc",
-            "/%2e%2e/iirc",
-            "/assets/../../iirc",
-          ].map(async (target) => statusOf(await raw(base, target, "*/*")))
-        );
-
-        const { page, problems } = await watchedPage(browser);
-
-        await page.goto(base);
-        await page.getByLabel("Key").fill(key);
-        await page.getByRole("button", { name: "Sign in" }).click();
-        await page.getByRole("button", { name: "Sign out" }).waitFor();
-        const cookies = await page.context().cookies();
-
-        const violations = await page.evaluate(
-          () => document.documentElement.dataset.cspViolations ?? ""
-        );
-
-        // Before signing in, the page asks whether it is, and the answer is a 401.
-        const seen = problems.filter((problem) => !problem.includes("401"));
-
-        child.kill("SIGTERM");
-
-        expect({
-          api,
-          exited: await child.exited,
-          problems: seen,
-          served,
-          signedIn: cookies.map(({ httpOnly, name }) => ({ httpOnly, name })),
-          traversals,
-          violations,
-        }).toStrictEqual({
-          api: { authorized: "[]", missing: { empty: true, status: "404" }, unauthorized: 401 },
-          exited: 0,
-          problems: [],
-          served: {
-            asset: {
-              cacheControl: "public, max-age=31536000, immutable",
-              csp: contentSecurityPolicy,
-              etag: null,
-              lastModified: null,
-              same: true,
-              type: "text/javascript; charset=utf-8",
-            },
-            font: {
-              cacheControl: "public, max-age=31536000, immutable",
-              csp: contentSecurityPolicy,
-              etag: null,
-              lastModified: null,
-              same: true,
-              type: "font/woff2",
-            },
-            index: {
-              cacheControl: "no-cache",
-              csp: contentSecurityPolicy,
-              etag: null,
-              lastModified: null,
-              same: true,
-              type: "text/html; charset=utf-8",
-            },
-          },
-          signedIn: [{ httpOnly: true, name: "iirc_sign_in" }],
-          traversals: Array.from({ length: 6 }, () => ({ empty: true, status: "404" })),
-          violations: "",
-        });
-      } finally {
-        child.kill("SIGTERM");
-        await child.exited;
-      }
-    }
-  );
 
   it(
     "says QUIT and hangs up on its Networks when SIGTERM stops it",
@@ -325,7 +136,7 @@ describe("the compiled iirc", () => {
       const { base, child } = await startDaemon([iirc], dataDir);
 
       try {
-        const following = await fetch(`${base}/api/ui/changes`, {
+        const following = await fetch(`${base}/api/options/changes`, {
           headers: { authorization: `Bearer ${key}` },
         });
 

@@ -168,9 +168,9 @@ export type UnsentLine = typeof UnsentLine.Type;
 
 /**
  * A Timeline as a projection holds it, already resolved: the Network's own, or a Channel's
- * or a Direct Message partner's by its `key` and `name`, as a `where` gave them. A `Read` or
- * a `CloseTimeline` that names one is taken as it is, with no Target to parse, so it needs no
- * `CHANTYPES` and works whatever the Client knows of the Network now.
+ * or a Direct Message partner's by its `key` and `name`, as a `where` gave them. A `Read`
+ * that names one is taken as it is, with no Target to parse, so it needs no `CHANTYPES` and
+ * works whatever the Client knows of the Network now.
  */
 export const Resolved = Schema.TaggedUnion({
   Channel: { key: Schema.String, name: Schema.String },
@@ -188,12 +188,6 @@ export type Resolved = typeof Resolved.Type;
 export const Input = Schema.TaggedUnion({
   /** The Owner wants to act on the Network, with an intent id from the Runtime. */
   Act: { action: Action, at: Instant, intent: IntentId },
-  /**
-   * The Owner closed a Timeline: a Channel's or a Direct Message partner's, named as `Say`
-   * names one, or {@link Resolved} as a projection holds it. The Network's own, and a
-   * Channel Self is in, cannot be closed.
-   */
-  CloseTimeline: { at: Instant, target: Schema.Union([Schema.String, Resolved]) },
   /** A Connection is over. */
   Closed: { at: Instant, connection: ConnectionId, reason: CloseReason },
   /** The Owner's Configuration for this Network, whole. */

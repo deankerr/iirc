@@ -47,7 +47,7 @@ import type {
   Tombstone,
   Unread,
 } from "../store.ts";
-import { botUnread, noneUnread, unreadOf } from "../store.ts";
+import { noneUnread, unreadOf } from "../store.ts";
 
 // Maps are shown as their entries, so a failure says what each held.
 const entries = (_key: string, each: unknown) => (each instanceof Map ? [...each] : each);
@@ -123,7 +123,6 @@ const said = (
   id: { _tag: "Unknown" },
   kind: "Privmsg",
   live: true,
-  nicks: [{ end: 4, start: 0 }],
   ours:
     delivery === undefined
       ? undefined
@@ -145,7 +144,6 @@ const reply = (text: string, answers: string, live = true): Content => ({
   id: { _tag: "Unknown" },
   kind: "Privmsg",
   live,
-  nicks: [],
   ours: undefined,
   prefix: undefined,
   sender: "pal",
@@ -153,9 +151,6 @@ const reply = (text: string, answers: string, live = true): Content => ({
   target: "#a",
   text,
 });
-
-// A Message a bot said.
-const byBot = (text: string): Content => ({ ...said(text), bot: true });
 
 // What each reply among items answers, as it was read.
 const answeredOf = (items: readonly Item[]) =>
@@ -315,9 +310,9 @@ const modelOf = (shown: Snapshot): Model => ({
 const countUnread = (items: readonly Item[], read: Instant | undefined): Unread => {
   const counts = { ...noneUnread };
 
-  for (const { content, level, position: where } of items) {
+  for (const { level, position: where } of items) {
     if (level !== undefined && (read === undefined || where.at > read)) {
-      const field = botUnread(level, content) ?? unreadOf[level];
+      const field = unreadOf[level];
 
       counts[field] = Math.min(counts[field] + 1, unreadCap + 1);
     }
@@ -550,7 +545,6 @@ const additions: Interruption = {
   edit: (before, sequence) => {
     const fresh: Summary = {
       changed: sequence,
-      closed: false,
       head: undefined,
       id: timelineIdOf(sequence, 0, 1),
       key: `#new-${sequence}`,
@@ -625,13 +619,6 @@ const marker = (sequence: number, timeline: TimelineId, read: Instant, on = libe
   _tag: "ReadMarker",
   network: on,
   read,
-  sequence,
-  timeline,
-});
-
-const closing = (sequence: number, timeline: TimelineId): Change => ({
-  _tag: "Closed",
-  network: libera,
   sequence,
   timeline,
 });
@@ -723,7 +710,6 @@ const randomSteps = (seed: number): readonly (readonly Change[])[] => {
                 intent: IntentId.make(`intent-r${pick(sequence)}.0`),
                 messageId: MessageId.make(`m${pick(4)}`),
                 network: libera,
-                nicks: [],
                 sequence,
                 text: "confirmed",
               }
@@ -965,27 +951,6 @@ const ignoreLaws: readonly Law<TimelineStoreService, TimelineStoreFailed>[] = [
         );
       }),
     name: "shows again where it stood what dropping its masks unhides, counted, and changed then",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const closed = () =>
-          Effect.map(
-            store.timelines(libera),
-            (each) => each.find(({ id }) => id === channel)?.closed
-          );
-
-        yield* apply(store, 2, [...opened(2), added(2, channel, position(1, 2), said("before"))]);
-        yield* apply(store, 3, [closing(3, channel)]);
-        yield* apply(store, 4, [hiding(added(4, channel, position(2, 4), said("hidden")), spam)]);
-        yield* same("hidden, it opens nothing", yield* closed(), true);
-        yield* apply(store, 5, [unignored(5, [spam])]);
-        yield* same("shown again, it opens nothing", yield* closed(), true);
-        yield* same("but is shown", yield* texts(store, channel, all), "| before hidden |");
-        yield* apply(store, 6, [added(6, channel, position(3, 6), said("after"))]);
-        yield* same("what arrives later opens it", yield* closed(), false);
-      }),
-    name: "keeps a closed Timeline closed, whatever is hidden in it or shown again",
   },
 ];
 
@@ -1247,7 +1212,6 @@ const searchLaws: readonly Law<TimelineStoreService, TimelineStoreFailed>[] = [
             intent: IntentId.make("intent-helo wrld"),
             messageId: MessageId.make("m1"),
             network: libera,
-            nicks: [],
             sequence: 3,
             text: "hello world",
           },
@@ -1398,7 +1362,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
                 intent: IntentId.make("intent-hi"),
                 messageId: MessageId.make("m9"),
                 network: libera,
-                nicks: [],
                 sequence: 3,
                 text: "hi!",
               },
@@ -1517,7 +1480,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
                   intent: awaiting,
                   messageId: MessageId.make("m7"),
                   network: libera,
-                  nicks: [],
                   sequence: through,
                   text: "awaiting!",
                 },
@@ -1678,7 +1640,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
           id: { _tag: "Unknown" },
           kind: "Privmsg",
           live: true,
-          nicks: [],
           ours: { delivery: { _tag: "Unconfirmed" }, intent: IntentId.make("intent-reply") },
           prefix: undefined,
           sender: "peer",
@@ -1720,7 +1681,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-hi"),
             messageId: MessageId.make("m9"),
             network: libera,
-            nicks: [],
             sequence: 3,
             text: "hi!",
           },
@@ -1791,7 +1751,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-hi"),
             messageId: MessageId.make("m9"),
             network: libera,
-            nicks: [],
             sequence: 3,
             text: "hi!",
           },
@@ -1803,7 +1762,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
           _tag: "Confirmed",
           at: known(at(4)),
           id: known(MessageId.make("m9")),
-          nicks: [],
           text: "hi!",
         };
 
@@ -1840,7 +1798,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-echoed"),
             messageId: undefined,
             network: libera,
-            nicks: [],
             sequence: 3,
             text: "echoed",
           },
@@ -1910,7 +1867,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-echoed"),
             messageId: undefined,
             network: libera,
-            nicks: [],
             sequence: 3,
             text: "echoed",
           },
@@ -2242,7 +2198,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-a"),
             messageId: undefined,
             network: libera,
-            nicks: [],
             sequence: 4,
             text: "a",
           },
@@ -2852,7 +2807,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
             intent: IntentId.make("intent-ours"),
             messageId: MessageId.make("m9"),
             network: libera,
-            nicks: [],
             sequence: 6,
             text: "ours!",
           },
@@ -2923,46 +2877,6 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         });
       }),
     name: "caps each count, one past the cap meaning more",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const counts = Effect.map(
-          store.timelines(libera),
-          (each) => each.find(({ id }) => id === channel)?.unread
-        );
-
-        yield* apply(store, 2, [
-          ...opened(2),
-          added(2, channel, position(10, 2, 0), byBot("dm"), undefined, libera, "Direct"),
-          added(2, channel, position(11, 2, 1), said("dm"), undefined, libera, "Direct"),
-          added(2, channel, position(12, 2, 2), byBot("one"), undefined, libera, "Message"),
-          added(2, channel, position(13, 2, 3), byBot("two"), undefined, libera, "Message"),
-          added(2, channel, position(14, 2, 4), said("three"), undefined, libera, "Message"),
-          // A Highlight from a bot still calls for the Owner, and is never told apart.
-          added(2, channel, position(15, 2, 5), byBot("iirc!"), undefined, libera, "Highlight"),
-          added(2, channel, position(16, 2, 6), byBot("x"), undefined, libera, "Activity"),
-        ]);
-        yield* same("each Message in one count, a bot's apart", yield* counts, {
-          activity: 1,
-          botDirect: 1,
-          botMessages: 2,
-          direct: 1,
-          highlights: 1,
-          messages: 1,
-        });
-
-        yield* apply(store, 3, [marker(3, channel, at(12))]);
-        yield* same("what lies after the Read Marker", yield* counts, {
-          activity: 1,
-          botDirect: 0,
-          botMessages: 1,
-          direct: 0,
-          highlights: 1,
-          messages: 1,
-        });
-      }),
-    name: "counts a bot's Messages apart from the others', and never a Highlight",
   },
   {
     check: (store) =>
@@ -3070,160 +2984,10 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
   {
     check: (store) =>
       Effect.gen(function* () {
-        const summary = (timeline: TimelineId) =>
-          Effect.map(store.timelines(libera), (each) => {
-            const found = each.find(({ id }) => id === timeline);
-
-            return found && { changed: found.changed, closed: found.closed, unread: found.unread };
-          });
-
-        yield* apply(store, 2, [
-          ...opened(2),
-          added(2, channel, position(10, 2, 0), said("hello"), "m1", libera, "Message"),
-          added(2, channel, position(11, 2, 1), said("ours", "Pending")),
-        ]);
-        yield* same("open before any close", yield* summary(channel), {
-          changed: 2,
-          closed: false,
-          unread: { ...noneUnread, messages: 1 },
-        });
-
-        yield* apply(store, 3, [closing(3, channel)]);
-        yield* same("closed, its counts as they were", yield* summary(channel), {
-          changed: 3,
-          closed: true,
-          unread: { ...noneUnread, messages: 1 },
-        });
-        yield* same(
-          "the changes carry it",
-          (yield* store.changedAfter(2)).timelines.map(({ closed, id }) => [id, closed]),
-          [[channel, true]]
-        );
-
-        yield* apply(store, 4, [
-          {
-            _tag: "Confirmed",
-            at: known(at(30)),
-            id: known(MessageId.make("m2")),
-            intent: IntentId.make("intent-ours"),
-            messageId: MessageId.make("m2"),
-            network: libera,
-            nicks: [],
-            sequence: 4,
-            text: "ours!",
-          },
-          described(4, channel, "Channel", "#a", "#a"),
-          marker(4, channel, at(10)),
-          // A duplicate is dropped, so nothing arrived.
-          added(4, channel, position(12, 4), said("again"), "m1", libera, "Message"),
-        ]);
-        yield* same(
-          "still closed after a delivery, a description, a Read Marker, and a duplicate",
-          yield* summary(channel),
-          { changed: 4, closed: true, unread: noneUnread }
-        );
-
-        // History from before what it held, at a later step, still arrives.
-        yield* apply(store, 5, [
-          added(5, channel, position(1, 5), said("early"), undefined, libera, "Highlight"),
-        ]);
-        yield* same("open again, with what arrived counted", yield* summary(channel), {
-          changed: 5,
-          closed: false,
-          unread: noneUnread,
-        });
-
-        yield* apply(store, 6, [
-          closing(6, channel),
-          added(6, other, position(40, 6), said("elsewhere"), undefined, libera, "Message"),
-        ]);
-        yield* apply(store, 7, [
-          added(7, channel, position(50, 7), said("later"), undefined, libera, "Message"),
-        ]);
-        yield* same("opened by a later Message, which counts", yield* summary(channel), {
-          changed: 7,
-          closed: false,
-          unread: { ...noneUnread, messages: 1 },
-        });
-        yield* same("another Timeline was never closed", (yield* summary(other))?.closed, false);
-
-        const unknown = timelineIdOf(99, 0, 1);
-
-        yield* apply(store, 8, [closing(8, unknown)]);
-        yield* same(
-          "closing a Timeline never described opens none",
-          Option.isNone(yield* store.timeline(unknown)),
-          true
-        );
-      }),
-    name: "closes a Timeline until something arrives in it at a later step, its counts kept",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
-        const closedAfterMerge = (before: readonly (readonly Change[])[]) =>
-          Effect.gen(function* () {
-            yield* store.reset(3);
-            yield* apply(store, 1, [
-              ...opened(1),
-              added(1, channel, position(1, 1, 0), said("kept"), undefined, libera, "Message"),
-              added(1, other, position(2, 1, 1), said("moved"), undefined, libera, "Message"),
-            ]);
-
-            for (const [index, changes] of before.entries()) {
-              yield* apply(store, index + 2, changes);
-            }
-
-            const sequence = before.length + 2;
-
-            yield* apply(store, sequence, [
-              { _tag: "Merged", from: other, into: channel, network: libera, sequence },
-            ]);
-
-            const found = (yield* store.timelines(libera)).find(({ id }) => id === channel);
-
-            yield* same("the kept Timeline changed with the merge", found?.changed, sequence);
-
-            return found?.closed;
-          });
-
-        yield* same(
-          "both closed, the moved one after something arrived in it",
-          yield* closedAfterMerge([
-            [closing(2, channel)],
-            [added(3, other, position(3, 3), said("later"), undefined, libera, "Message")],
-            [closing(4, other)],
-          ]),
-          true
-        );
-        yield* same(
-          "only the kept one closed",
-          yield* closedAfterMerge([[closing(2, channel)]]),
-          false
-        );
-        yield* same(
-          "only the moved one closed",
-          yield* closedAfterMerge([[closing(2, other)]]),
-          false
-        );
-        yield* same(
-          "the moved one closed, and opened again",
-          yield* closedAfterMerge([
-            [closing(2, channel), closing(2, other)],
-            [added(3, other, position(3, 3), said("later"), undefined, libera, "Message")],
-          ]),
-          false
-        );
-      }),
-    name: "keeps a merged Timeline closed only when both were, as of the later close",
-  },
-  {
-    check: (store) =>
-      Effect.gen(function* () {
         const summary = Effect.map(store.timeline(direct), (found) =>
           Option.match(found, {
             onNone: () => "none" as const,
-            onSome: ({ closed, key, read, unread }) => ({ closed, key, read, unread }),
+            onSome: ({ key, read, unread }) => ({ key, read, unread }),
           })
         );
 
@@ -3235,11 +2999,10 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         ]);
         // Another partner took the nick, so the Timeline is detached and receives nothing more.
         yield* apply(store, 3, [described(3, direct, "Direct", "peer", null)]);
-        yield* apply(store, 4, [marker(4, direct, at(5)), closing(4, direct)]);
+        yield* apply(store, 4, [marker(4, direct, at(5))]);
         yield* apply(store, 5, [marker(5, direct, at(2))]);
 
-        yield* same("read, closed, and counted again", yield* summary, {
-          closed: true,
+        yield* same("read, and counted again", yield* summary, {
           key: null,
           read: at(5),
           unread: noneUnread,
@@ -3251,7 +3014,7 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         );
         yield* same("still found", yield* searchFor(store, { text: "psst" }), ["psst"]);
       }),
-    name: "marks a detached Timeline read only forward and closes it, still found by search",
+    name: "marks a detached Timeline read only forward, still found by search",
   },
   {
     check: (store) =>
@@ -3259,7 +3022,7 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         const summary = Effect.map(store.timeline(channel), (found) =>
           Option.match(found, {
             onNone: () => "none" as const,
-            onSome: ({ closed, read, removed, unread }) => ({ closed, read, removed, unread }),
+            onSome: ({ read, removed, unread }) => ({ read, removed, unread }),
           })
         );
 
@@ -3272,22 +3035,20 @@ export const timelineStoreLaws: readonly Law<TimelineStoreService, TimelineStore
         yield* apply(store, 3, [removal(3, true)]);
         yield* apply(store, 4, [marker(4, channel, at(2))]);
         yield* apply(store, 5, [marker(5, channel, at(1))]);
-        yield* apply(store, 6, [closing(6, channel)]);
 
-        yield* same("read only forward, counted again, closed, still removed", yield* summary, {
-          closed: true,
+        yield* same("read only forward, counted again, still removed", yield* summary, {
           read: at(2),
           removed: true,
           unread: { ...noneUnread, messages: 1 },
         });
 
-        // Once dropped, nothing is marked or closed, and nothing comes back.
-        yield* apply(store, 7, [removal(7, false)]);
-        yield* apply(store, 8, [marker(8, channel, at(9)), closing(8, channel)]);
+        // Once dropped, nothing is marked, and nothing comes back.
+        yield* apply(store, 6, [removal(6, false)]);
+        yield* apply(store, 7, [marker(7, channel, at(9))]);
         yield* same("dropped stays dropped", yield* summary, "none");
-        yield* same("nothing changed", (yield* store.changedAfter(7)).timelines, []);
+        yield* same("nothing changed", (yield* store.changedAfter(6)).timelines, []);
       }),
-    name: "marks a removed Network's kept Timeline read only forward and closes it, and a dropped one never",
+    name: "marks a removed Network's kept Timeline read only forward, and a dropped one never",
   },
   {
     check: (store) =>

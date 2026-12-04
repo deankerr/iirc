@@ -65,16 +65,18 @@ const markingOf = (
 ): Marking | undefined => {
   const { change, sequence } = happening;
 
-  if (change._tag !== "TimelineRead" && change._tag !== "TimelineClosed") {
+  if (change._tag !== "TimelineRead") {
     return undefined;
   }
 
   return Option.getOrUndefined(
-    Option.map(timelineOf(change.timeline), (timeline): Marking =>
-      change._tag === "TimelineRead"
-        ? { _tag: change._tag, network: change.network, read: change.read, sequence, timeline }
-        : { _tag: change._tag, network: change.network, sequence, timeline }
-    )
+    Option.map(timelineOf(change.timeline), (timeline): Marking => ({
+      _tag: change._tag,
+      network: change.network,
+      read: change.read,
+      sequence,
+      timeline,
+    }))
   );
 };
 

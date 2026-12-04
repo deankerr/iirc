@@ -1,11 +1,11 @@
 /**
  * The composition root: the data directory, the production adapters, the Runtime driving
  * the real Client, the uploads package with the settings the options give it and its link
- * listener, the keys and sign-ins, and the API served over HTTP.
+ * listener, the keys, and the API served over HTTP.
  *
  * @packageDocumentation
  */
-import { BunDns, BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
+import { BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { client } from "@iirc/client";
 import { layerSqliteJournal } from "@iirc/journal-sqlite";
@@ -29,23 +29,17 @@ import {
   Random,
   Scope,
 } from "effect";
-import type { Path } from "effect";
 import { Digest, SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpRouter } from "effect/http";
-import type { HttpPlatform } from "effect/http";
 
 import { layerAwayWhenClosed } from "./away-when-closed.ts";
 import { ApiRoutes, Heartbeat, Stopping } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
-import { layerLinkReader } from "./links/reader.ts";
 import { DataDirectoryFailed, holdDataDirectory } from "./lock.ts";
 import { OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
 import { layerProjector } from "./projector.ts";
-import { SignIns } from "./sign-ins.ts";
 import { layerTailLogging } from "./tail.ts";
 import { layerTraceExport, layerTracer } from "./telemetry.ts";
-import { layerUiConfiguration } from "./ui.ts";
-import type { UiConfiguration } from "./ui.ts";
 import { layerUploadSettings } from "./upload-settings.ts";
 
 /** iirc's version, which `iirc --version` prints and the Daemon logs as it starts. */
@@ -53,7 +47,7 @@ export const version = "0.0.0";
 
 /** What a Daemon needs besides where to listen. */
 export interface DaemonOptions {
-  /** Where the Journal, the Timelines, the Credentials, the keys, and the sign-ins live. Made, owner-only, if missing. */
+  /** Where the Journal, the Timelines, the Credentials, and the keys live. Made, owner-only, if missing. */
   readonly dataDir: string;
   /** The Transport's options, such as extra roots to `trust`. */
   readonly transport?: BunTransportOptions | undefined;
@@ -65,7 +59,7 @@ export interface DaemonOptions {
   readonly hangupDrain?: Duration.Input | undefined;
   /** How long stopping waits for each Network's Connections to close. 5 seconds unless given. */
   readonly stopTimeout?: Duration.Input | undefined;
-  /** iirc's version, which a link's read names in its user agent and the Tail says. {@link version} unless given. */
+  /** iirc's version, which the Tail says. {@link version} unless given. */
   readonly version?: string | undefined;
 }
 
@@ -190,7 +184,7 @@ const runtimeFirstToStop = (options: DaemonOptions) =>
 /**
  * Everything but the API's HTTP: the data directory held, the Journal, the Vault, the
  * Transport, the Runtime, the Timeline store and its projector, the uploads package and its
- * link listener, the keys, and the sign-ins. Each is opened only once the directory is held.
+ * link listener, and the keys. Each is opened only once the directory is held.
  * @param options - The data directory and the Transport's options.
  * @returns The core.
  */
@@ -210,10 +204,7 @@ const layerCore = (options: DaemonOptions) => {
     SecureRandom.layerWebCrypto
   );
 
-  const access = SignIns.layer(dataDir).pipe(
-    Layer.provideMerge(ApiKeys.layer(dataDir)),
-    Layer.provide(platform)
-  );
+  const access = ApiKeys.layer(dataDir).pipe(Layer.provide(platform));
 
   const heartbeat =
     options.heartbeat === undefined
@@ -245,20 +236,15 @@ const layerCore = (options: DaemonOptions) => {
     Layer.provideMerge(layerUploadSettings(dataDir))
   );
 
-  // The `ui` options are folded from the Journal's Changes, beside the Runtime, and so are
-  // the aways marked when no Frontend is open. The options beyond `ui` are folded before
-  // the Runtime starts, since it spares the Credentials they name, even as it finishes a
-  // removal cut short, and the Uploads' settings read them.
-  const owned = Layer.mergeAll(timelines, layerUiConfiguration, uploads, layerAwayWhenClosed);
+  // The aways marked when no Frontend is open are folded from the Journal, beside the
+  // Runtime. The options are folded before the Runtime starts, since it spares the
+  // Credentials they name, even as it finishes a removal cut short, and the Uploads'
+  // settings read them.
+  const owned = Layer.mergeAll(timelines, uploads, layerAwayWhenClosed);
 
   const runtime = runtimeFirstToStop(options).pipe(
     Layer.provideMerge(layerOwnerConfiguration),
     Layer.provideMerge(ports)
-  );
-
-  // A link is read when a Frontend asks, its name resolved by the system's resolver.
-  const reader = layerLinkReader({ version: options.version ?? version }).pipe(
-    Layer.provide(BunDns.layer)
   );
 
   // Traces go to the collector `telemetry.otlp.endpoint` names, sent by fetch.
@@ -268,7 +254,6 @@ const layerCore = (options: DaemonOptions) => {
 
   return Layer.mergeAll(
     Layer.merge(owned, traces).pipe(Layer.provideMerge(runtime)),
-    reader,
     access,
     heartbeat,
     layerStopping
@@ -289,37 +274,18 @@ const stopsFirst = Layer.effectDiscard(
 );
 
 /**
- * Routes served beside the API on its origin, which the Daemon knows nothing of. They may
- * use the server's file system and file responses, and read the `ui` options in force.
- */
-export type Beside<E> = Layer.Layer<
-  never,
-  E,
-  | HttpRouter.HttpRouter
-  | HttpPlatform.HttpPlatform
-  | FileSystem.FileSystem
-  | Path.Path
-  | UiConfiguration
->;
-
-/**
  * The Daemon: the core, provided outside `HttpRouter.serve`, which forks the MemoMap and
  * would build anything shared inside it twice, and the API served on `listen`. Outermost
  * are the Tail with its Logger, so everything the Daemon builds and runs logs into it, and
  * the Daemon's Tracer, so every span it makes, a request's among them, can be exported.
  * @param options - The data directory and the Transport's options.
  * @param listen - Where to listen.
- * @param beside - Routes to serve beside the API, none unless given.
  * @returns The Daemon, which runs for as long as the Layer lives, and its `HttpServer`.
  */
-export const layerDaemon = <E = never>(
-  options: DaemonOptions,
-  listen: Listen = defaultListen,
-  beside: Beside<E> = Layer.empty
-) =>
+export const layerDaemon = (options: DaemonOptions, listen: Listen = defaultListen) =>
   stopsFirst.pipe(
     Layer.provideMerge(
-      HttpRouter.serve(Layer.merge(ApiRoutes, beside), { disableLogger: true }).pipe(
+      HttpRouter.serve(ApiRoutes, { disableLogger: true }).pipe(
         Layer.provideMerge(
           BunHttpServer.layer({
             gracefulShutdownTimeout,

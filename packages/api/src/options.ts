@@ -1,5 +1,5 @@
 /**
- * The Owner's options beyond `ui`, under the roots `away`, `storage`, and `uploads`: when
+ * The Owner's options, under the roots `away`, `storage`, and `uploads`: when
  * Self is marked away by itself, where Uploads' bytes are kept, and how Uploads are served
  * (ADR 0013, ADR 0016). They are
  * the Owner's rather than a device's, so no device overrides them. Each field is named in full, such as
@@ -228,21 +228,20 @@ export const defaultMaxEdge = 2560;
 export const defaultMaxSize = 100_000_000;
 
 /**
- * The options beyond `ui`, each named in full, with its
+ * The options, each named in full, with its
  * description, and with what it starts as where it starts as anything. One with no `default` is optional,
  * and absent until set. They are one flat Struct, so a Frontend lists them by its fields with
- * no tree to walk, and a path names one in full, so a new root needs no new route. Their
- * sequence is their own, so a change of an option under `ui` never makes a write of one stale.
+ * no tree to walk, and a path names one in full, so a new root needs no new route.
  */
 export const OwnerOptions = Schema.Struct({
   "away.after": Schema.optionalKey(
     Schema.Int.check(Schema.isBetween(awayAfterBounds)).annotate({
-      description: `How many minutes after your last device or client closes you are marked away on every network where you are not already away, from ${awayAfterBounds.minimum} to ${awayAfterBounds.maximum}. You are back shortly after one opens. When not set, you are never marked away automatically.`,
+      description: `How many minutes after the last frontend stops following news the daemon sets away on every network that is not already away, from ${awayAfterBounds.minimum} to ${awayAfterBounds.maximum}. It clears the away it set shortly after a frontend follows news again. When not set, the daemon never sets away by itself.`,
     })
   ),
   "away.message": Schema.optionalKey(
     AwayMessage.annotate({
-      description: `The away message used when away.after marks you away. When not set, it is ${defaultAwayMessage}.`,
+      description: `The away message used when away.after sets away. When not set, it is ${defaultAwayMessage}.`,
     })
   ),
   "storage.s3.accessKeyId": Schema.optionalKey(
@@ -282,7 +281,7 @@ export const OwnerOptions = Schema.Struct({
   ),
   "uploads.expireAfter": Schema.optionalKey(
     Schema.Int.check(Schema.isBetween(expireAfterBounds)).annotate({
-      description: `How many days an upload is kept before it is deleted, from ${expireAfterBounds.minimum} to ${expireAfterBounds.maximum}. When not set, an upload is kept until you delete it.`,
+      description: `How many days an upload is kept before it is deleted, from ${expireAfterBounds.minimum} to ${expireAfterBounds.maximum}. When not set, an upload is kept until it is deleted.`,
     })
   ),
   "uploads.images.maxEdge": Schema.Int.check(Schema.isBetween(maxEdgeBounds)).annotate({
@@ -317,18 +316,18 @@ export type OwnerOptions = typeof OwnerOptions.Type;
 
 /** An option's full name, such as `storage.s3.bucket`: one of {@link OwnerOptions}' fields. */
 export const OwnerOptionName = Schema.Literals(Struct.keys(OwnerOptions.fields)).annotate({
-  description: "An option beyond ui, such as uploads.maxSize.",
+  description: "An option, such as uploads.maxSize.",
   identifier: "OwnerOptionName",
 });
 
 /** The decoded form of {@link OwnerOptionName}. */
 export type OwnerOptionName = typeof OwnerOptionName.Type;
 
-/** Every option's full name beyond `ui`, in the Schema's order. */
+/** Every option's full name, in the Schema's order. */
 export const ownerOptionNames: readonly OwnerOptionName[] = OwnerOptionName.literals;
 
 /**
- * What the options beyond `ui` start as: each one with a
+ * What the options start as: each one with a
  * `default` annotation at it, and none of the others.
  */
 export const ownerDefaults: OwnerOptions = Schema.decodeUnknownSync(OwnerOptions)(
@@ -350,14 +349,14 @@ export const ownerCredentialOptions: readonly OwnerOptionName[] = ownerOptionNam
 );
 
 /**
- * How far the options beyond `ui` have been changed: the sequence of the
+ * How far the options have been changed: the sequence of the
  * last Change of one, or `0` before any, to send back as `ifSequence` with a change made
  * from it.
  */
 export const OwnerSequence = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
- * The options beyond `ui` in force, each one set or with a
+ * The options in force, each one set or with a
  * default, and the sequence of the last Change of one.
  */
 export const OwnerInForce = Schema.Struct({ options: OwnerOptions, sequence: OwnerSequence });
@@ -365,7 +364,7 @@ export const OwnerInForce = Schema.Struct({ options: OwnerOptions, sequence: Own
 /** The decoded form of {@link OwnerInForce}. */
 export type OwnerInForce = typeof OwnerInForce.Type;
 
-/** An option's value beyond `ui`, decoded by its Schema. */
+/** An option's value, decoded by its Schema. */
 export type OwnerOptionValue = Exclude<OwnerOptions[OwnerOptionName], undefined>;
 
 /**

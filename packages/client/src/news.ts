@@ -267,9 +267,6 @@ export type Where =
 /** A Timeline a Read Marker belongs to: the Network's own, a Channel's, or a Direct Message partner's. */
 export type Marked = Exclude<Where, { readonly _tag: "DirectRenamed" }>;
 
-/** A Timeline the Owner can close: a Channel's, or a Direct Message partner's, never the Network's own. */
-export type Closable = Exclude<Marked, { readonly _tag: "Network" }>;
-
 /** One mode set or unset. A key's parameter is never shown. */
 export interface ModeChange {
   readonly set: boolean;
@@ -347,12 +344,6 @@ export type ActionWhere = Extract<Where, { readonly _tag: "Network" | "Channel" 
 export interface RefusedAction {
   readonly attempted: Attempted;
   readonly where: ActionWhere;
-}
-
-/** A span of a Message's text that names a User: UTF-16 offsets into its text with formatting stripped (`stripFormatting`), `start` inclusive, `end` exclusive. */
-export interface NickSpan {
-  readonly start: number;
-  readonly end: number;
 }
 
 /** That we said a Message ourselves, as the Owner's intent. */
@@ -553,14 +544,8 @@ export type IgnoredReason =
   | { readonly _tag: "Endless"; readonly command: string }
   /** An echo of what Self said that nothing can tie to what we sent, while `echo-message` is being given up. */
   | { readonly _tag: "UnmatchedEcho" }
-  /** A `Read` or a `CloseTimeline` whose Target names no one Timeline, such as a list or a mask. */
-  | { readonly _tag: "NoTimeline" }
-  /**
-   * A `CloseTimeline` of a Channel Self is in, which stays open while Self is there. It
-   * names the Channel as the Client checked it, with a status prefix taken off, which is
-   * what leaving it takes.
-   */
-  | { readonly _tag: "Joined"; readonly channel: string };
+  /** A `Read` whose Target names no one Timeline, such as a list or a mask. */
+  | { readonly _tag: "NoTimeline" };
 
 /**
  * What happened in one step, in order.
@@ -615,13 +600,6 @@ export type News =
        */
       readonly highlight: boolean;
       /**
-       * The spans of its text that name a User who counts, in order and never overlapping:
-       * the members of each Channel it is said to, or Self and the partner of a Direct
-       * Message, as they were as the Line was folded. None for a Message to no Timeline but
-       * the Network's, and none from the Ircd or another server. It is fixed when said.
-       */
-      readonly nicks: readonly NickSpan[];
-      /**
        * Whether Self said it, by the source: ours, Self's echo, or Self said elsewhere, as
        * from another IRC client. A projection counts none of these as unread.
        */
@@ -645,8 +623,6 @@ export type News =
       readonly at: Fact<Instant>;
       readonly id: Fact<MessageId>;
       readonly text: string;
-      /** The spans of that text that name a User who counts, as a Message's `nicks` are, worked out for the Target it was said to. */
-      readonly nicks: readonly NickSpan[];
     }
   | {
       readonly _tag: "Activity";
@@ -706,13 +682,6 @@ export type News =
    */
   | { readonly _tag: "ReadMarker"; readonly where: Marked; readonly read: Instant }
   /**
-   * The Owner closed a Timeline, putting it out of the Sidebar until something arrives in
-   * it again. `where` is keyed as a Message's is, and a `Direct` is `existing`, since
-   * closing starts no Timeline. The Client keeps nothing of it: whether a Timeline is
-   * closed is the projection's to derive.
-   */
-  | { readonly _tag: "TimelineClosed"; readonly where: Closable }
-  /**
    * What is known of a Channel Self is in changed in a way no Activity reports: a reply
    * gave its modes or its topic, a `NAMES` listing of its members ended, a Line gave or
    * changed a member's bot mark, a `WHOIS` changed a fact of a member, or a Feature turned
@@ -741,12 +710,9 @@ export type News =
 
 /**
  * News as the core reads it from a Line, before the step works out where it belongs,
- * whether a Message is a Highlight, which prefix its sender held, which spans of its text
- * name a User, whether Self said it, and which ignore masks its sender matches. A `Confirmed`
- * carries the Target it was said to instead, which the spans are worked out for.
+ * whether a Message is a Highlight, which prefix its sender held, whether Self said it, and
+ * which ignore masks its sender matches.
  */
 export type Unrouted<T extends News = News> = T extends { readonly where: readonly Where[] }
-  ? Omit<T, "where" | "highlight" | "prefix" | "nicks" | "self" | "ignored">
-  : T extends { readonly _tag: "Confirmed" }
-    ? Omit<T, "nicks"> & { readonly target: string }
-    : T;
+  ? Omit<T, "where" | "highlight" | "prefix" | "self" | "ignored">
+  : T;

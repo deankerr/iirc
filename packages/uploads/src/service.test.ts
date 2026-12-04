@@ -236,7 +236,7 @@ describe("an upload that is not kept", () => {
     Effect.gen(function* () {
       const refused = yield* Effect.flip(upload("a.txt"));
 
-      expect(refused).toMatchObject({ _tag: "UploadRefused", reason: "The file is empty." });
+      expect(refused).toMatchObject({ _tag: "UploadRefused", reason: { _tag: "Empty" } });
       expect((yield* (yield* Uploads).list({})).uploads).toStrictEqual([]);
     }).pipe(Effect.provide(service(settingsOn())))
   );
@@ -533,18 +533,18 @@ describe("an image that is refused", () => {
         ...new TextEncoder().encode("ftypheic"),
         ...new Uint8Array(12),
       ]),
-      name: "a HEIC, saying to send a JPEG",
-      reason: "HEIC images can't be shown in most browsers. Send a JPEG instead.",
+      name: "a HEIC",
+      reason: { _tag: "UnsupportedType", type: "image/heic" },
     },
     {
       bytes: claimedPng(20_000, 20_000),
       name: "one over 100 megapixels",
-      reason: "The image is larger than 100 megapixels.",
+      reason: { _tag: "TooManyPixels", maxPixels: 100_000_000 },
     },
     {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
       name: "one the decoder cannot read",
-      reason: "The image can't be read. It may be damaged.",
+      reason: { _tag: "Unreadable" },
     },
   ])("is $name, leaving nothing", ({ bytes, reason }) =>
     Effect.gen(function* () {

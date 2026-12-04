@@ -93,14 +93,7 @@ import { maxConfirmed } from "./state.ts";
 import { lagAfter } from "./timers.ts";
 import { noUsers, userIn } from "./users.ts";
 import { onNow, openOf, sessionOf } from "./views.ts";
-import {
-  followSays,
-  named,
-  routeActivity,
-  routeConfirmed,
-  routeMessage,
-  saidWhere,
-} from "./where.ts";
+import { followSays, named, routeActivity, routeMessage, saidWhere } from "./where.ts";
 import {
   askWho,
   whoEnded,
@@ -547,7 +540,7 @@ const fold = (
   } else if (meant._tag === "Confirmed") {
     const { intent } = meant;
 
-    run.news.push(routeConfirmed(run, meant));
+    run.news.push(meant);
 
     updateOpen(run, (open) => ({
       ...open,

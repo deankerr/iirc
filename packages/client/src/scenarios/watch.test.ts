@@ -67,14 +67,10 @@ describe("WATCH", () => {
         ">> WATCH +bob",
         "<< :carol!u@h PRIVMSG other :hi",
         ">> WATCH -alice",
-        ">> WATCH +carol",
-        "!! close carol",
-        "?? timeline-closed in=existing-direct:carol",
-        ">> WATCH -carol",
-        ">> WATCH +alice"
+        ">> WATCH +carol"
       ),
       reconnected("WATCH=2"),
-      lines(">> WATCH +iirc +bob")
+      lines(">> WATCH +iirc +carol")
     );
 
     expect.assertions(0);

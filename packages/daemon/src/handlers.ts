@@ -1,7 +1,7 @@
 /**
  * The handlers of {@link DaemonApi}: each operation, over the Runtime and the Vault, with
- * its errors mapped to the contract's, plus the key and sign-in check, signing a browser
- * in and out, request validation, and the body limit.
+ * its errors mapped to the contract's, plus the key check, request validation, and the
+ * body limit.
  *
  * @packageDocumentation
  */
@@ -9,7 +9,6 @@ import {
   Authorization,
   Caller,
   ConfigurationChanged,
-  CrossOrigin,
   DaemonApi,
   InvalidRequest,
   JournalFailed,
@@ -21,12 +20,9 @@ import {
   OptionsChanged,
   RequestValidation,
   Sequence as WireSequence,
-  SignInsFailed,
-  signInCookie,
   TimelinesFailed,
   TimelinesKept,
   Unwell,
-  UiChanged,
   Unauthorized,
   UnknownNetwork,
   UnknownTimeline,
@@ -42,7 +38,6 @@ import type {
   ProjectionEvent,
   TailEvent,
   TimelineChangesEvent,
-  UiEvent,
   UploadId,
   WindowQuery,
 } from "@iirc/api";
@@ -54,8 +49,8 @@ import type { Journal, JournalFailed as RuntimeJournalFailed } from "@iirc/runti
 import { Vault } from "@iirc/runtime/vault";
 import type { VaultFailed as RuntimeVaultFailed } from "@iirc/runtime/vault";
 import { TimelineStore } from "@iirc/timeline-store";
-import type { Anchor, Changed, Item, TimelineStoreFailed, Window } from "@iirc/timeline-store";
-import type { Position, TimelineId } from "@iirc/timelines";
+import type { Anchor, Changed, TimelineStoreFailed, Window } from "@iirc/timeline-store";
+import type { TimelineId } from "@iirc/timelines";
 import { Uploads } from "@iirc/uploads";
 import {
   ByteSize,
@@ -68,13 +63,11 @@ import {
   Option,
   Predicate,
   Random,
-  Redacted,
   Schedule,
   SchemaIssue,
   Stream,
 } from "effect";
 import {
-  HttpEffect,
   HttpIncomingMessage,
   HttpRouter,
   HttpServerError,
@@ -84,21 +77,15 @@ import {
 import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 
 import { Following } from "./away-when-closed.ts";
-import { exportDisposition, exportLine } from "./export.ts";
 import { ApiKeys } from "./keys.ts";
-import { LinkReader, keptFor } from "./links/reader.ts";
-import { closeTimeline, readTimeline } from "./marking.ts";
+import { readTimeline } from "./marking.ts";
 import type { MarkingFailed } from "./marking.ts";
 import { membersPage, rankOrder } from "./members.ts";
 import { OwnerConfiguration, optionValueJson } from "./options.ts";
 import type { OptionsChangedSince } from "./options.ts";
 import { Projector } from "./projector.ts";
 import type { Progress } from "./projector.ts";
-import { SignIns } from "./sign-ins.ts";
-import type { SignInsUnwritable } from "./sign-ins.ts";
 import { Tail } from "./tail.ts";
-import { UiConfiguration, parseUiValue, uiValueJson } from "./ui.ts";
-import type { UiChangedSince } from "./ui.ts";
 import {
   channelHeader,
   dropped,
@@ -180,15 +167,13 @@ const journalFailed = (error: RuntimeJournalFailed) => new JournalFailed({ reaso
 
 const vaultFailed = (error: RuntimeVaultFailed) => new VaultFailed({ reason: error.reason });
 
-const signInsFailed = (error: SignInsUnwritable) => new SignInsFailed({ reason: error.reason });
-
 const unknownNetwork = (error: { readonly network: NetworkId }) =>
   new UnknownNetwork({ network: error.network });
 
 const timelinesFailed = (error: TimelineStoreFailed) =>
   new TimelinesFailed({ reason: error.reason });
 
-// Why a Timeline could not be marked or closed by its id, as the contract says it.
+// Why a Timeline could not be marked by its id, as the contract says it.
 const markingFailed = (error: MarkingFailed) => {
   switch (error._tag) {
     case "TimelineUnknown": {
@@ -256,52 +241,10 @@ const requestValidation = HttpApiMiddleware.layerSchemaErrorTransform(RequestVal
       )
 );
 
-/** How long a browser keeps its sign-in's cookie: 400 days, the most a browser allows. */
-const signInLifetime = Duration.days(400);
-
-/** The methods that change nothing, which another site may send with the cookie. */
-const safeMethods: ReadonlySet<string> = new Set(["GET", "HEAD"]);
-
-/**
- * Whether a browser says a request came from the Daemon's own origin: `Sec-Fetch-Site`,
- * or, from a browser that does not send it, `Origin` against the request's own host. A
- * request with neither did not come from a browser, which presents a bearer key instead.
- * @param request - The request.
- * @returns Whether it is same-origin.
- */
-const fromOwnOrigin = (request: HttpServerRequest.HttpServerRequest): boolean => {
-  const { host, origin, "sec-fetch-site": site } = request.headers;
-
-  if (site !== undefined) {
-    return site === "same-origin";
-  }
-
-  return (
-    host !== undefined && origin !== undefined && URL.parse(origin)?.host === host.toLowerCase()
-  );
-};
-
-/**
- * Whether a request reached the Owner's reverse proxy over TLS, as it says in
- * `X-Forwarded-Proto`. The API listens on loopback only, so the header comes from the
- * Owner's own software (ADR 0006). The first value is the hop nearest the browser.
- * @param request - The request.
- * @returns Whether the browser's connection was TLS.
- */
-const overTls = (request: HttpServerRequest.HttpServerRequest): boolean =>
-  request.headers["x-forwarded-proto"]?.split(",")[0]?.trim().toLowerCase() === "https";
-
-// `Secure` only over TLS: WebKit refuses a `Secure` cookie over http://localhost.
-const cookieOptions = (request: HttpServerRequest.HttpServerRequest) =>
-  ({ httpOnly: true, path: "/api", sameSite: "strict", secure: overTls(request) }) as const;
-
-// A bearer key wins when both come, and is never checked for its origin: only a browser
-// sends a cookie on its own.
 const authorization = Layer.effect(
   Authorization,
   Effect.gen(function* () {
     const keys = yield* ApiKeys;
-    const signIns = yield* SignIns;
 
     return {
       bearer: (handler, { credential }) =>
@@ -314,94 +257,7 @@ const authorization = Layer.effect(
 
           return yield* Effect.provideService(handler, Caller, { key: found.value.name });
         }),
-      signIn: (handler, { credential, group }) =>
-        Effect.gen(function* () {
-          const found = yield* signIns.verify(credential);
-
-          if (Option.isNone(found)) {
-            return yield* new Unauthorized();
-          }
-
-          const request = yield* HttpServerRequest.HttpServerRequest;
-
-          // A link read makes the Daemon reach an address the caller picks, so it is held to
-          // the Daemon's own origin although it is a `GET`, since a sibling origin on the same
-          // site also sends the cookie.
-          const guarded = !safeMethods.has(request.method) || group.identifier === "links";
-
-          if (guarded && !fromOwnOrigin(request)) {
-            return yield* new CrossOrigin();
-          }
-
-          return yield* Effect.provideService(handler, Caller, { key: found.value });
-        }),
     };
-  })
-);
-
-/**
- * Refuses a request a browser did not send from the Daemon's own origin.
- * @param request - The request.
- * @returns An Effect that fails with {@link CrossOrigin} unless it is same-origin.
- */
-const requireOwnOrigin = (request: HttpServerRequest.HttpServerRequest) =>
-  fromOwnOrigin(request) ? Effect.void : Effect.fail(new CrossOrigin());
-
-// Signing in and out are checked for their origin like any request the cookie carries, so
-// another site can neither sign a browser in to a key of its choosing nor sign it out.
-const signIn = HttpApiBuilder.group(
-  DaemonApi,
-  "signIn",
-  Effect.fn(function* (handlers) {
-    const keys = yield* ApiKeys;
-    const signIns = yield* SignIns;
-
-    return handlers
-      .handle("signIn", ({ payload, request }) =>
-        Effect.gen(function* () {
-          yield* requireOwnOrigin(request);
-
-          const key = yield* keys.verify(payload.key).pipe(
-            Effect.flatMap(
-              Option.match({
-                onNone: () => Effect.fail(new Unauthorized()),
-                onSome: Effect.succeed,
-              })
-            )
-          );
-
-          const token = yield* signIns.start(key).pipe(Effect.mapError(signInsFailed));
-
-          yield* HttpApiBuilder.securitySetCookie(Authorization.security.signIn, token, {
-            ...cookieOptions(request),
-            maxAge: signInLifetime,
-          });
-          yield* Effect.logInfo("Browser signed in", { key: key.name });
-        })
-      )
-      .handle("signOut", ({ request }) =>
-        Effect.gen(function* () {
-          yield* requireOwnOrigin(request);
-
-          const presented = request.cookies[signInCookie];
-
-          if (presented !== undefined) {
-            const ended = yield* signIns
-              .end(Redacted.make(presented))
-              .pipe(Effect.mapError(signInsFailed));
-
-            if (Option.isSome(ended)) {
-              yield* Effect.logInfo("Browser signed out", { key: ended.value });
-            }
-          }
-
-          yield* HttpEffect.appendPreResponseHandler((_, response) =>
-            Effect.orDie(
-              HttpServerResponse.expireCookie(response, signInCookie, cookieOptions(request))
-            )
-          );
-        })
-      );
   })
 );
 
@@ -570,14 +426,6 @@ const networks = HttpApiBuilder.group(
             })
           )
       )
-      .handle("close", ({ params, payload }) =>
-        runtime.close(NetworkId.make(params.network), payload.target).pipe(
-          Effect.catchTags({
-            NetworkStopped: (error) => Effect.fail(networkStopped(params.network, error)),
-            UnknownNetwork: (error) => Effect.fail(unknownNetwork(error)),
-          })
-        )
-      )
       .handle("retry", ({ params }) =>
         runtime.retry(NetworkId.make(params.network)).pipe(
           Effect.map((sequence) => ({ sequence })),
@@ -636,25 +484,6 @@ const news = HttpApiBuilder.group(
 export class ChangesPage extends Context.Reference<number>("@iirc/daemon/ChangesPage", {
   defaultValue: () => 500,
 }) {}
-
-/** How many items an export reads from the store at a time. */
-const exportPage = 256;
-
-const encoder = new TextEncoder();
-
-/**
- * Where the export's next page is read after: the last position of a full page, or none
- * when the page was not full, since then nothing follows it.
- * @param items - The page.
- * @returns The position, or none.
- */
-const nextAfter = (items: readonly Item[]) => {
-  const last = items.at(-1);
-
-  return items.length < exportPage || last === undefined
-    ? Option.none<Position>()
-    : Option.some(last.position);
-};
 
 /**
  * Where a window is read from: the one place a query gives, or the latest without one.
@@ -1000,62 +829,6 @@ const timelines = HttpApiBuilder.group(
           };
         })
       )
-      .handle("export", ({ params, query }) =>
-        Effect.gen(function* () {
-          // The Timeline is found and its first page read before the body begins, so an id never
-          // given is `UnknownTimeline`. Each page after is read only once the one before is sent.
-          const found = yield* store
-            .timeline(params.timeline)
-            .pipe(Effect.mapError(timelinesFailed));
-
-          if (Option.isNone(found)) {
-            return yield* new UnknownTimeline({ timeline: params.timeline });
-          }
-
-          const timeline = found.value;
-
-          const pageAfter = (after: Position | undefined) =>
-            store
-              .range(timeline.id, {
-                after,
-                limit: exportPage,
-                since: query.since,
-                until: query.until,
-              })
-              .pipe(
-                Effect.map(Option.match({ onNone: () => [], onSome: ({ items }) => items })),
-                Effect.mapError(timelinesFailed)
-              );
-
-          const first = yield* pageAfter(undefined);
-
-          const pages = Stream.make(first).pipe(
-            Stream.concat(
-              Option.match(nextAfter(first), {
-                onNone: () => Stream.empty,
-                onSome: (after) =>
-                  Stream.paginate(after, (each: Position) =>
-                    Effect.map(pageAfter(each), (items) => [[items], nextAfter(items)] as const)
-                  ),
-              })
-            )
-          );
-
-          return HttpServerResponse.stream(
-            pages.pipe(
-              Stream.filter((items) => items.length > 0),
-              Stream.map((items) => encoder.encode(items.map(exportLine).join("")))
-            ),
-            {
-              contentType: "text/plain; charset=utf-8",
-              headers: {
-                "content-disposition": exportDisposition(timeline),
-                "x-content-type-options": "nosniff",
-              },
-            }
-          );
-        })
-      )
       .handle("search", ({ query }) =>
         Effect.gen(function* () {
           if (query.network !== undefined) {
@@ -1120,12 +893,6 @@ const timelines = HttpApiBuilder.group(
           Effect.provideContext(marking)
         )
       )
-      .handle("close", ({ params }) =>
-        closeTimeline(params.timeline).pipe(
-          Effect.mapError(markingFailed),
-          Effect.provideContext(marking)
-        )
-      )
       .handle("projection", () =>
         followed(
           projector.statuses.pipe(
@@ -1155,77 +922,11 @@ const timelines = HttpApiBuilder.group(
   })
 );
 
-const uiChanged = (error: UiChangedSince) => new UiChanged({ sequence: error.sequence });
-
-// A value is parsed by its option's Schema before it is journaled, and journaled in its
-// encoding, so the Journal holds only values the Schema takes.
-const ui = HttpApiBuilder.group(
-  DaemonApi,
-  "ui",
-  Effect.fn(function* (handlers) {
-    const options = yield* UiConfiguration;
-
-    return handlers
-      .handle("read", () => options.inForce)
-      .handle("set", ({ params, payload, query }) =>
-        Effect.gen(function* () {
-          const value = parseUiValue(params.option, payload.value);
-
-          if (Option.isNone(value)) {
-            return yield* new InvalidRequest({
-              issues: [
-                { message: `Is not a value of ui.${params.option}`, path: ["payload", "value"] },
-              ],
-            });
-          }
-
-          const sequence = yield* options.change(
-            {
-              _tag: "UiSet",
-              option: params.option,
-              value: uiValueJson(params.option, value.value),
-            },
-            query.ifSequence
-          );
-
-          return { sequence };
-        }).pipe(
-          Effect.catchTags({ JournalFailed: (error) => Effect.fail(journalFailed(error)) }),
-          Effect.catchTags({ UiChangedSince: (error) => Effect.fail(uiChanged(error)) })
-        )
-      )
-      .handle("unset", ({ params, query }) =>
-        options.change({ _tag: "UiUnset", option: params.option }, query.ifSequence).pipe(
-          Effect.map((sequence) => ({ sequence })),
-          Effect.catchTags({
-            JournalFailed: (error) => Effect.fail(journalFailed(error)),
-            UiChangedSince: (error) => Effect.fail(uiChanged(error)),
-          })
-        )
-      )
-      .handle("changes", ({ headers, query }) =>
-        Effect.suspend(() => {
-          // As for News, the header comes with the URL first used, so it wins.
-          const after = headers["last-event-id"] ?? query.after;
-
-          // Each event is the options whole, so one newer than `after` says all a Frontend
-          // missed. Without `after`, the options now come first, whatever their sequence.
-          const changed = options.changes.pipe(
-            Stream.filter((now) => after === undefined || now.sequence > after),
-            Stream.map((now): UiEvent => ({ data: now, event: "changed", id: now.sequence }))
-          );
-
-          return followed(changed, { data: {}, event: "heartbeat" });
-        })
-      );
-  })
-);
-
 const optionsChanged = (error: OptionsChangedSince) =>
   new OptionsChanged({ sequence: error.sequence });
 
-// The options beyond `ui`, as the `ui` options are: a value is parsed by its
-// option's Schema before it is journaled, and journaled in its encoding.
+// A value is parsed by its option's Schema before it is journaled, and journaled in its
+// encoding, so the Journal holds only values the Schema takes.
 const options = HttpApiBuilder.group(
   DaemonApi,
   "options",
@@ -1276,8 +977,8 @@ const options = HttpApiBuilder.group(
         Effect.suspend(() => {
           const after = headers["last-event-id"] ?? query.after;
 
-          // As for `ui`: each event is the options whole, so one newer than `after` says
-          // all a Frontend missed.
+          // Each event is the options whole, so one newer than `after` says all a Frontend
+          // missed. Without `after`, the options now come first, whatever their sequence.
           const changed = owner.changes.pipe(
             Stream.filter((now) => after === undefined || now.sequence > after),
             Stream.map((now): OptionsEvent => ({ data: now, event: "changed", id: now.sequence }))
@@ -1459,44 +1160,9 @@ const uploads = HttpApiBuilder.group(
   })
 );
 
-// A link, read when asked, and kept by the browser as long as the reader keeps it.
-const links = HttpApiBuilder.group(
-  DaemonApi,
-  "links",
-  Effect.fn(function* (handlers) {
-    const reader = yield* LinkReader;
-
-    return handlers.handle("read", ({ query }) =>
-      reader
-        .read(query.link)
-        .pipe(
-          Effect.tap((read) =>
-            HttpEffect.appendPreResponseHandler((_, response) =>
-              Effect.succeed(
-                HttpServerResponse.setHeader(
-                  response,
-                  "cache-control",
-                  `private, max-age=${Duration.toSeconds(keptFor(read))}`
-                )
-              )
-            )
-          )
-        )
-    );
-  })
-);
-
 /**
- * The links group, with the key and sign-in check and request validation, needing the
- * reader, the keys, and the sign-ins.
- */
-export const LinksHandlers = links.pipe(
-  Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
-);
-
-/**
- * The uploads group, with the key and sign-in check and request validation, needing the
- * uploads service, the keys, and the sign-ins.
+ * The uploads group, with the key check and request validation, needing the uploads
+ * service and the keys.
  */
 export const UploadsHandlers = uploads.pipe(
   Layer.provideMerge(Layer.mergeAll(requestValidation, authorization))
@@ -1548,20 +1214,17 @@ const servedUnavailable = HttpRouter.middleware(
 );
 
 /**
- * The handler groups, with the key and sign-in check and request validation, needing the
- * Runtime, the Vault, the Timeline store and its projector, the `ui` options, the options
- * beyond `ui`, the count of Frontends open, the Tail, the keys, and the sign-ins.
+ * The handler groups, with the key check and request validation, needing the Runtime, the
+ * Vault, the Timeline store and its projector, the options, the count of Frontends open,
+ * the Tail, and the keys.
  */
 export const ApiHandlers = Layer.mergeAll(
   health,
-  signIn,
   networks,
   news,
   timelines,
-  ui,
   options,
   uploads,
-  links,
   credentials,
   tail
 ).pipe(Layer.provideMerge(Layer.mergeAll(requestValidation, authorization)));

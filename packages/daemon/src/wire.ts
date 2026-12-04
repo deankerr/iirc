@@ -43,11 +43,9 @@ import type {
   WhoEntry as WireWhoEntry,
   Profile as WireProfile,
   Marked as WireMarked,
-  Closable as WireClosable,
   NetworkInspection as WireNetworkInspection,
   NetworkStatus as WireNetworkStatus,
   News as WireNews,
-  NickSpan as WireNickSpan,
   RefusedReason as WireRefusedReason,
   Where as WireWhere,
 } from "@iirc/api";
@@ -61,12 +59,10 @@ import type {
   Lookup,
   Marked,
   ChannelEntry,
-  Closable,
   MaskEntry,
   ModeChange,
   NamesEntry,
   News,
-  NickSpan,
   Profile,
   RefusedAction,
   Ctcp,
@@ -1041,15 +1037,6 @@ const ignoredReason = (source: IgnoredReason): WireIgnoredReason => {
       return wire;
     }
 
-    case "Joined": {
-      const wire: Case<IgnoredReason, WireIgnoredReason, "Joined"> = {
-        _tag: "Joined",
-        channel: source.channel,
-      };
-
-      return wire;
-    }
-
     default: {
       return source satisfies never;
     }
@@ -1137,41 +1124,9 @@ const marked = (source: Marked): WireMarked => {
   }
 };
 
-const closable = (source: Closable): WireClosable => {
-  switch (source._tag) {
-    case "Channel": {
-      const wire: Case<Closable, WireClosable, "Channel"> = {
-        _tag: "Channel",
-        key: source.key,
-        name: source.name,
-      };
-
-      return wire;
-    }
-
-    case "Direct": {
-      const wire: Case<Closable, WireClosable, "Direct"> = {
-        _tag: "Direct",
-        existing: source.existing,
-        key: source.key,
-        name: source.name,
-      };
-
-      return wire;
-    }
-
-    default: {
-      return source satisfies never;
-    }
-  }
-};
-
 // The masks a Message or an Activity's sender matched, none when it matched none.
 const stampOf = (ignored: readonly IgnoreMask[] | undefined): readonly IgnoreMask[] =>
   ignored ?? [];
-
-const spans = (source: readonly NickSpan[]): WireNickSpan[] =>
-  source.map(({ end, start }) => ({ end, start }));
 
 /**
  * One piece of News, as the contract says it.
@@ -1200,7 +1155,6 @@ const news = (source: News): WireNews => {
         at: fact(source.at, same),
         id: fact(source.id, same),
         intent: source.intent,
-        nicks: spans(source.nicks),
         text: source.text,
       };
 
@@ -1268,7 +1222,6 @@ const news = (source: News): WireNews => {
         ignored: stampOf(source.ignored),
         kind: source.kind,
         live: source.live,
-        nicks: spans(source.nicks),
         ours:
           source.ours === undefined ? null : { echo: source.ours.echo, intent: source.ours.intent },
         prefix: orNull(source.prefix),
@@ -1306,15 +1259,6 @@ const news = (source: News): WireNews => {
         _tag: "ReadMarker",
         read: source.read,
         where: marked(source.where),
-      };
-
-      return wire;
-    }
-
-    case "TimelineClosed": {
-      const wire: Case<News, WireNews, "TimelineClosed"> = {
-        _tag: "TimelineClosed",
-        where: closable(source.where),
       };
 
       return wire;
@@ -1663,7 +1607,6 @@ const delivery = (source: Delivery): WireDelivery => {
         _tag: "Confirmed",
         at: fact(source.at, same),
         id: fact(source.id, same),
-        nicks: spans(source.nicks),
         text: source.text,
       };
 
@@ -1754,7 +1697,6 @@ const itemContent = (source: Content): WireItemContent => {
         id: fact(source.id, same),
         kind: source.kind,
         live: source.live,
-        nicks: spans(source.nicks),
         ours:
           source.ours === undefined
             ? null
@@ -1816,8 +1758,6 @@ export const timelineItem = (source: Item): Fields<Item, WireTimelineItem, "sequ
  */
 const unread = (source: Unread): Fields<Unread, WireUnread> => ({
   activity: source.activity,
-  botDirect: source.botDirect,
-  botMessages: source.botMessages,
   direct: source.direct,
   highlights: source.highlights,
   messages: source.messages,
@@ -1831,7 +1771,6 @@ const unread = (source: Unread): Fields<Unread, WireUnread> => ({
  */
 export const timeline = (source: Summary): Fields<Summary, WireTimeline, "detached"> => ({
   changed: WireSequence.make(source.changed),
-  closed: source.closed,
   detached: source.kind !== "Network" && source.key === null,
   head: source.head === undefined ? null : WireSequence.make(source.head),
   id: source.id,

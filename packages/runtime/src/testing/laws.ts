@@ -89,7 +89,7 @@ const records: readonly JournalRecord[] = [
   // A Change names no Network, and its value is any JSON.
   JournalRecord.cases.Change.make({
     change: {
-      _tag: "UiSet",
+      _tag: "OptionSet",
       option: "palette",
       value: { accent: "#0b6e6e", names: ["a", 1, null] },
     },
@@ -117,7 +117,7 @@ const records: readonly JournalRecord[] = [
     }),
     network: libera,
   }),
-  JournalRecord.cases.Change.make({ change: { _tag: "UiUnset", option: "palette" } }),
+  JournalRecord.cases.Change.make({ change: { _tag: "OptionUnset", option: "palette" } }),
 ];
 
 /**

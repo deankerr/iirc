@@ -219,7 +219,7 @@ export const outline = (journal: JournalService): Effect.Effect<readonly string[
             return `${sequence} ${change._tag} ${change.timeline}`;
           }
 
-          return `${sequence} ${change._tag} ${"id" in change ? change.id : change.option}`;
+          return `${sequence} ${change._tag} ${change.option}`;
         }
 
         case "Forgotten": {

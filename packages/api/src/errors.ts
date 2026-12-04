@@ -8,7 +8,6 @@ import { Schema } from "effect";
 
 import { OwnerSequence } from "./options.ts";
 import { CallerIntent, NetworkId, Sequence } from "./schemas.ts";
-import { UiSequence } from "./ui.ts";
 
 /** No Network by this id has been configured. */
 export class UnknownNetwork extends Schema.TaggedError<
@@ -125,18 +124,7 @@ export class TimelinesKept extends Schema.TaggedError<
 >()("TimelinesKept", { network: NetworkId }, { httpApiStatus: 409 }) {}
 
 /**
- * A change of a `ui` option was made from other options than those now in force: another
- * Change was journaled since, at `sequence`, the last one. Nothing was journaled: a 409.
- */
-export class UiChanged extends Schema.TaggedError<UiChanged, { readonly brand: unique symbol }>()(
-  "UiChanged",
-  { sequence: UiSequence },
-  { httpApiStatus: 409 }
-) {}
-
-/**
- * A change of an option beyond `ui` was made from other options than those
- * now in force: another Change of one was journaled since, at `sequence`, the last one.
+ * A change of an option was made from other options than those now in force: another Change of one was journaled since, at `sequence`, the last one.
  * Nothing was journaled: a 409.
  */
 export class OptionsChanged extends Schema.TaggedError<
@@ -162,33 +150,11 @@ export class VaultFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("VaultFailed", { reason: Schema.String }, { httpApiStatus: 503 }) {}
 
-/**
- * No key came with the request in `Authorization: Bearer`, and no sign-in in its
- * cookie, or none that matches. Signing in, it is a key that does not match.
- */
+/** No key came with the request in `Authorization: Bearer`, or none that matches. */
 export class Unauthorized extends Schema.TaggedError<
   Unauthorized,
   { readonly brand: unique symbol }
 >()("Unauthorized", {}, { httpApiStatus: 401 }) {}
-
-/**
- * A request that changes something, carried by a sign-in's cookie rather than a
- * bearer key, did not come from the Daemon's own origin, so another site may have sent it.
- * Signing in and signing out are checked the same way.
- */
-export class CrossOrigin extends Schema.TaggedError<
-  CrossOrigin,
-  { readonly brand: unique symbol }
->()("CrossOrigin", {}, { httpApiStatus: 403 }) {}
-
-/**
- * The Daemon could not write its sign-ins, so nothing changed: a sign-in made none,
- * and a sign-out forgot none. It tries again on the next call: a 503.
- */
-export class SignInsFailed extends Schema.TaggedError<
-  SignInsFailed,
-  { readonly brand: unique symbol }
->()("SignInsFailed", { reason: Schema.String }, { httpApiStatus: 503 }) {}
 
 /**
  * A request the API could not read, and what was wrong with it. Each issue says where in

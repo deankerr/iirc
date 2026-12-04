@@ -66,10 +66,6 @@
 # The recorder overflows the list, as the Client never would
 >> WATCH +peer3
 << :hybrid.test 512 iirc_ peer3 :Maximum size for WATCH-list is 3 entries
-!! close peer2
->> WATCH -peer2
-<< :hybrid.test 602 iirc_ peer2 * * 0 :stopped watching
-+1s
 >> QUIT :bye
 << ERROR :Closing Link: 127.0.0.1 (Quit: bye)
 == closed Ended

@@ -22,26 +22,17 @@ const pure = { isolate: false };
 // What a package's project sets that the others do not.
 const differing = new Map<string, typeof endToEnd | typeof pure>([
   ["client", pure],
-  ["daemon", endToEnd],
-  ["frontend", pure],
-  ["link-rules", pure],
   ["protocol", pure],
   ["timelines", pure],
 ]);
 
 // One Vitest run, so one worker pool serves every package, rather than a pool per package
-// competing for the same cores. Each package is a project, so it keeps its own root, and
-// `apps/web` its own config file for its plugins. A package's own `bun run test` finds none of
-// this, and runs with Vitest's defaults.
+// competing for the same cores. Each package is a project, so it keeps its own root. A
+// package's own `bun run test` finds none of this, and runs with Vitest's defaults.
 export default defineConfig({
   test: {
     maxWorkers,
     projects: [
-      {
-        extends: "apps/web/vite.config.ts",
-        root: "apps/web",
-        test: { maxWorkers, name: "@iirc/web", testTimeout },
-      },
       { extends: true, test: { ...endToEnd, name: "iirc", root: "apps/iirc" } },
       ...readdirSync("packages").map((name) => ({
         extends: true as const,

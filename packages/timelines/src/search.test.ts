@@ -32,7 +32,6 @@ const message = (
   id: { _tag: "Unknown" },
   kind: "Privmsg",
   live: true,
-  nicks: [],
   ours,
   prefix: undefined,
   sender,
@@ -134,7 +133,6 @@ describe("folding", () => {
           _tag: "Confirmed",
           at: { _tag: "Unknown" },
           id: { _tag: "Unknown" },
-          nicks: [],
           text: "HELLO",
         } as const,
       ].map((delivery) => searchableOf(message("helo", { delivery, intent }))?.text)

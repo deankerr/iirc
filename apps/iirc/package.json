@@ -8,17 +8,15 @@
   "type": "module",
   "scripts": {
     "test": "bun --bun vitest run --exclude 'src/e2e/**'",
-    "e2e": "bun run --filter @iirc/web build && bun --bun vitest run src/e2e"
+    "e2e": "bun --bun vitest run src/e2e"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@iirc/api": "workspace:*",
     "@iirc/daemon": "workspace:*",
-    "@iirc/link-rules": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "playwright": "1.65.0",
     "vitest": "catalog:"
   }
 }

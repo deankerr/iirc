@@ -4,7 +4,7 @@ import { Option, Schema } from "effect";
 import { OpenApi } from "effect/http-api";
 import { describe, expect, it } from "vitest";
 
-import { DaemonApi, requestParseOptions } from "./api.ts";
+import { DaemonApi } from "./api.ts";
 import {
   Activity,
   IfSequence,
@@ -13,49 +13,18 @@ import {
   NewsEvent,
   TimelineChangesEvent,
   TimelineItem,
-  UiEvent,
-  UiValue,
 } from "./schemas.ts";
-import {
-  AliasLine,
-  AliasName,
-  Aliases,
-  FontShown,
-  UiInForce,
-  UiOptionName,
-  UiOptions,
-  isFontName,
-  uiDefaults,
-  uiOptionNames,
-  uiNameKept,
-  uiValueKept,
-} from "./ui.ts";
 
 const document = OpenApi.fromApi(DaemonApi);
-
-/**
- * Aliases of one line, each named for its place.
- * @param count - How many.
- * @returns The aliases.
- */
-const numbered = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({ line: "/join $1", name: `a${index}` }));
-
-/**
- * A font decoded from JSON, or null when refused.
- * @param each - The JSON.
- * @returns The font.
- */
-const font = (each: Schema.Json) => Option.getOrNull(Schema.decodeUnknownOption(FontShown)(each));
 
 const roundTrip = (each: Activity) =>
   Schema.decodeSync(Activity)(Schema.encodeSync(Activity)(each));
 
-// The routes that need no key or sign-in: signing in and out, and whether the Daemon is well.
-const open = (route: string) => route.endsWith(" /api/sign-in") || route === "GET /api/health";
+// The one route that needs no key: whether the Daemon is well.
+const open = (route: string) => route === "GET /api/health";
 
 describe("the contract", () => {
-  it("puts every route under /api, and every one but signing in and out, and health, behind a key or a sign-in", () => {
+  it("puts every route under /api, and every one but health behind a key", () => {
     const routes = Object.entries(document.paths).flatMap(([path, operations]) =>
       (["get", "put", "post", "patch", "delete"] as const).flatMap((method) => {
         const operation = operations[method];
@@ -72,12 +41,9 @@ describe("the contract", () => {
       "DELETE /api/credentials/{name}",
       "DELETE /api/networks/{network}",
       "DELETE /api/options/{option}",
-      "DELETE /api/sign-in",
-      "DELETE /api/ui/{option}",
       "DELETE /api/uploads/{id}",
       "GET /api/credentials",
       "GET /api/health",
-      "GET /api/links/read",
       "GET /api/networks",
       "GET /api/networks/{network}/at/{sequence}",
       "GET /api/networks/{network}/configuration",
@@ -96,10 +62,7 @@ describe("the contract", () => {
       "GET /api/timelines/projection",
       "GET /api/timelines/{timeline}",
       "GET /api/timelines/{timeline}/channel",
-      "GET /api/timelines/{timeline}/export",
       "GET /api/timelines/{timeline}/members",
-      "GET /api/ui",
-      "GET /api/ui/changes",
       "GET /api/uploads",
       "GET /api/uploads/status",
       "GET /api/uploads/storage",
@@ -108,29 +71,24 @@ describe("the contract", () => {
       "GET /api/uploads/{id}/thumbnail",
       "PATCH /api/uploads/{id}",
       "POST /api/networks/{network}/act",
-      "POST /api/networks/{network}/close",
       "POST /api/networks/{network}/lookups",
       "POST /api/networks/{network}/read",
       "POST /api/networks/{network}/retry",
       "POST /api/networks/{network}/say",
-      "POST /api/sign-in",
-      "POST /api/timelines/{timeline}/close",
       "POST /api/timelines/{timeline}/read",
       "POST /api/uploads",
       "PUT /api/credentials/{name}",
       "PUT /api/networks/{network}",
       "PUT /api/options/{option}",
-      "PUT /api/ui/{option}",
     ]);
     expect(new Set(guarded.map(({ security }) => JSON.stringify(security)))).toStrictEqual(
-      new Set(['[{"bearer":[]},{"signIn":[]}]'])
+      new Set(['[{"bearer":[]}]'])
     );
     expect(routes.filter(({ route }) => open(route)).map(({ security }) => security)).toStrictEqual(
-      [[], [], []]
+      [[]]
     );
     expect(document.components.securitySchemes).toStrictEqual({
       bearer: { scheme: "Bearer", type: "http" },
-      signIn: { in: "cookie", name: "iirc_sign_in", type: "apiKey" },
     });
   });
 
@@ -161,389 +119,8 @@ describe("the contract", () => {
       statuses: Object.keys(put?.responses ?? {}).toSorted(),
     }).toStrictEqual({
       parsed: [0, 12, null, null, null, null],
-      statuses: ["200", "400", "401", "403", "409", "503"],
+      statuses: ["200", "400", "401", "409", "503"],
     });
-  });
-
-  it("says what each ui option is and starts as, and takes only an option it has", () => {
-    // A theme imported, its palette all one grey.
-    const mine = {
-      name: "mine",
-      palette: {
-        ansi: Array.from({ length: 16 }, () => "#808080"),
-        background: "#000000",
-        foreground: "#ffffff",
-      },
-    };
-
-    const option = Schema.decodeUnknownOption(UiOptionName);
-    const options = Schema.decodeUnknownOption(UiOptions);
-    const set = document.paths["/api/ui/{option}"]?.put;
-
-    expect({
-      defaults: uiDefaults,
-      names: uiOptionNames,
-      option: [
-        "conversation.timeFormat",
-        "theme",
-        "conversation.activity",
-        "nope",
-        "TIME",
-        "time",
-      ].map((each) => Option.getOrNull(option(each))),
-      options: [
-        {
-          ...uiDefaults,
-          "conversation.activity": "quiet",
-          "conversation.timeFormat": "HH:mm:ss",
-          theme: "dark",
-        },
-        { ...uiDefaults, "conversation.activity": "loud", theme: "dark" },
-        { "conversation.timeFormat": "HH:mm", theme: "dark" },
-        { ...uiDefaults, theme: "tokyo-night" },
-        { ...uiDefaults, theme: "Tokyo Night" },
-        { ...uiDefaults, "conversation.colors": "raw", "theme.imported": [mine] },
-        { ...uiDefaults, "theme.imported": [mine, mine] },
-        {
-          ...uiDefaults,
-          "theme.imported": [{ ...mine, palette: { ...mine.palette, ansi: ["#000000"] } }],
-        },
-        {
-          ...uiDefaults,
-          "theme.imported": [{ ...mine, palette: { ...mine.palette, background: "#FFF" } }],
-        },
-        { ...uiDefaults, font: "jetbrains-mono", "font.size": 10 },
-        { ...uiDefaults, font: "atkinson-hyperlegible-mono", "font.size": 24 },
-        { ...uiDefaults, font: "system-sans" },
-        { ...uiDefaults, font: "inter", "font.size": 16 },
-        { ...uiDefaults, "font.size": 9 },
-        { ...uiDefaults, "font.size": 25 },
-        { ...uiDefaults, "font.size": 14.5 },
-        { ...uiDefaults, "font.size": "14" },
-        { ...uiDefaults, font: 'Comic "Sans' },
-        { ...uiDefaults, "font.lineHeight": 1 },
-        { ...uiDefaults, "font.lineHeight": 2 },
-        { ...uiDefaults, "font.lineHeight": 1.6 },
-        { ...uiDefaults, "font.lineHeight": 0.99 },
-        { ...uiDefaults, "font.lineHeight": 2.01 },
-        { ...uiDefaults, "font.lineHeight": 1.15 },
-        { ...uiDefaults, "font.lineHeight": 1.1 + 0.05 },
-        { ...uiDefaults, "font.lineHeight": 1.455 },
-        { ...uiDefaults, "font.lineHeight": Number.NaN },
-        { ...uiDefaults, "font.lineHeight": Number.POSITIVE_INFINITY },
-        { ...uiDefaults, "font.lineHeight": "1.5" },
-      ].map((each) => Option.isSome(options(each))),
-      statuses: Object.keys(set?.responses ?? {}).toSorted(),
-      value: [{ value: "dark" }, { value: { any: ["json", 1] } }, {}, { other: 2, value: 1 }].map(
-        (each) => Option.isSome(Schema.decodeUnknownOption(UiValue, requestParseOptions)(each))
-      ),
-    }).toStrictEqual({
-      defaults: {
-        aliases: [],
-        "conversation.activity": "all",
-        "conversation.colors": "theme",
-        "conversation.dateFormat": "full",
-        "conversation.layout": "columns",
-        "conversation.maxWidth": "none",
-        "conversation.nickBrackets": true,
-        "conversation.nickPrefix": true,
-        "conversation.nickWidth": 16,
-        "conversation.spacing": 0.3,
-        "conversation.timeFormat": "HH:mm",
-        font: "system",
-        "font.lineHeight": 1.45,
-        "font.size": 14,
-        "input.enter": "send",
-        "input.nickSuffix": ": ",
-        "input.spellcheck": true,
-        logs: "info",
-        "members.width": 18,
-        previews: "off",
-        "previews.conversations": {},
-        "sidebar.networks": [],
-        "sidebar.order": [],
-        "sidebar.pinned": [],
-        theme: "system",
-        "theme.dark": "dark",
-        "theme.imported": [],
-        "theme.light": "light",
-        "unread.markRead": "latest",
-        "unread.muted": [],
-        "unread.quietBots": false,
-      },
-      names: [
-        "aliases",
-        "conversation.activity",
-        "conversation.colors",
-        "conversation.dateFormat",
-        "conversation.layout",
-        "conversation.maxWidth",
-        "conversation.nickBrackets",
-        "conversation.nickPrefix",
-        "conversation.nickWidth",
-        "conversation.spacing",
-        "conversation.timeFormat",
-        "font",
-        "font.lineHeight",
-        "font.size",
-        "input.enter",
-        "input.nickSuffix",
-        "input.spellcheck",
-        "logs",
-        "members.width",
-        "previews",
-        "previews.conversations",
-        "sidebar.networks",
-        "sidebar.order",
-        "sidebar.pinned",
-        "theme",
-        "theme.dark",
-        "theme.imported",
-        "theme.light",
-        "unread.markRead",
-        "unread.muted",
-        "unread.quietBots",
-      ],
-      option: ["conversation.timeFormat", "theme", "conversation.activity", null, null, null],
-      options: [
-        true,
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-        false,
-        false,
-        true,
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        true,
-        true,
-        false,
-        false,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-      ],
-      statuses: ["200", "400", "401", "403", "409", "500"],
-      value: [true, true, false, false],
-    });
-  });
-
-  it("reads a ui option's name kept as the option it names, and no other", () => {
-    expect(
-      ["font.size", "size", "time", "conversation.timeFormat", "nope", ""].map(uiNameKept)
-    ).toStrictEqual([
-      "font.size",
-      undefined,
-      undefined,
-      "conversation.timeFormat",
-      undefined,
-      undefined,
-    ]);
-  });
-
-  it("takes aliases as names of lower-case words that each stand for one command line, each named once, at most 64, and keeps the good of a value refused whole", () => {
-    const aliases = Schema.decodeUnknownOption(Aliases);
-    const line = Schema.decodeUnknownOption(AliasLine);
-    const name = Schema.decodeUnknownOption(AliasName);
-    const mine = { line: "/join $1", name: "j" };
-
-    const many = uiValueKept("aliases", numbered(70));
-
-    expect({
-      cap: [64, 65].map((count) => Option.isSome(aliases(numbered(count)))),
-      default: uiDefaults.aliases,
-      kept: [
-        uiValueKept("aliases", [
-          mine,
-          { line: "/me $*", name: "Bad Name" },
-          { ...mine, line: "/x" },
-        ]),
-        Array.isArray(many) ? many.length : undefined,
-        uiValueKept("aliases", "j"),
-        uiValueKept("aliases", [mine]),
-      ],
-      lines: [
-        "/join $1",
-        "/me $*",
-        "/x",
-        "",
-        "join #a",
-        "//join",
-        "/",
-        "/ join",
-        " /join",
-        "/join ",
-        "/join\n/part",
-        "/join\u0000",
-        `/${"x".repeat(511)}`,
-        `/${"x".repeat(512)}`,
-        "/join \uD800",
-        "/$*",
-        "/join\u00A0$1",
-        "/j$1",
-      ].map((each) => Option.isSome(line(each))),
-      names: [
-        "j",
-        "join-quiet",
-        "a1",
-        "x".repeat(32),
-        "J",
-        "-j",
-        "j-",
-        "j--k",
-        "",
-        "x".repeat(33),
-        "j k",
-      ].map((each) => Option.isSome(name(each))),
-      option: Option.isSome(Schema.decodeOption(UiOptions)({ ...uiDefaults, aliases: [mine] })),
-      twice: Option.isSome(aliases([mine, mine])),
-    }).toStrictEqual({
-      cap: [true, false],
-      default: [],
-      kept: [[mine], 64, undefined, [mine]],
-      lines: [
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-      ],
-      names: [true, true, true, true, false, false, false, false, false, false, false],
-      option: true,
-      twice: false,
-    });
-  });
-
-  it("takes a font by name, or a family by its own name that is always one quoted CSS family, and refuses the rest", () => {
-    expect({
-      families: [
-        "Fira Code",
-        "DejaVu Sans Mono",
-        "Noto Sans CJK JP",
-        "思源黑体",
-        "x".repeat(64),
-      ].map(font),
-      // A name served is one, never a family, and in another case it is neither, so each
-      // font has one value.
-      named: ["system", "inter", "ibm-plex-mono"].map((each) => {
-        const decoded = font(each);
-
-        return decoded === null ? null : isFontName(decoded);
-      }),
-      namedInAnotherCase: ["Inter", "SYSTEM", "IBM-Plex-Mono", "System-Sans"].map(font),
-      refused: [
-        "",
-        " ",
-        " Fira Code",
-        "Fira Code ",
-        'Fira" Code',
-        String.raw`Fira\ Code`,
-        String.raw`Fira\22 Code`,
-        "Fira\nCode",
-        "Fira\u0000Code",
-        "Fira\u007FCode",
-        "Fira\u0085Code",
-        "Fira\uD800Code",
-        "x".repeat(65),
-        42,
-        null,
-      ].map(font),
-    }).toStrictEqual({
-      families: ["Fira Code", "DejaVu Sans Mono", "Noto Sans CJK JP", "思源黑体", "x".repeat(64)],
-      named: [true, true, true],
-      namedInAnotherCase: [null, null, null, null],
-      refused: Array.from({ length: 15 }, () => null),
-    });
-  });
-
-  it("reads Previews kept as text or links only as off, in ui.previews and in each Timeline's own", () => {
-    const one = "00000000000002-00000000-00000000";
-    const two = "00000000000003-00000000-00000000";
-    const three = "00000000000004-00000000-00000000";
-
-    expect({
-      byTimeline: uiValueKept("previews.conversations", {
-        [one]: "text",
-        [three]: "links only",
-        [two]: "on",
-      }),
-      byTimelineRefused: uiValueKept("previews.conversations", { [one]: "links" }),
-      shown: ["links only", "text", "on", "off", "links", "Text"].map((each) =>
-        uiValueKept("previews", each)
-      ),
-    }).toStrictEqual({
-      byTimeline: { [one]: "off", [three]: "off", [two]: "on" },
-      byTimelineRefused: undefined,
-      shown: ["off", "off", "on", "off", undefined, undefined],
-    });
-  });
-
-  it("reads a font journaled before as it was, and a family as written, as plain text both ways", () => {
-    const codec = Schema.toCodecJson(UiOptions.fields.font);
-
-    expect({
-      kept: ["system", "ibm-plex-mono", "inter", "Fira Code", "Inter", 'a"b'].map((each) =>
-        uiValueKept("font", each)
-      ),
-      wire: ["system", "ibm-plex-mono", "Fira Code"].map((each) =>
-        Schema.encodeSync(codec)(Schema.decodeSync(codec)(each))
-      ),
-    }).toStrictEqual({
-      kept: ["system", "ibm-plex-mono", "inter", "Fira Code", undefined, undefined],
-      wire: ["system", "ibm-plex-mono", "Fira Code"],
-    });
-  });
-
-  it("carries the ui options whole with the last Change's sequence as the event id, from 0 for none", () => {
-    const wire = [
-      {
-        data: '{"options":{"aliases":[],"conversation.activity":"all","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm","font":"system","font.lineHeight":1.45,"font.size":14,"input.enter":"send","input.nickSuffix":": ","input.spellcheck":true,"logs":"info","members.width":18,"previews":"off","previews.conversations":{},"sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"system","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":0}',
-        event: "changed",
-        id: "0",
-      },
-      {
-        data: '{"options":{"aliases":[],"conversation.activity":"quiet","conversation.colors":"theme","conversation.dateFormat":"full","conversation.layout":"columns","conversation.maxWidth":"none","conversation.nickBrackets":true,"conversation.nickPrefix":true,"conversation.nickWidth":16,"conversation.spacing":0.3,"conversation.timeFormat":"HH:mm:ss","font":"ibm-plex-mono","font.lineHeight":1.45,"font.size":16,"input.enter":"newline","input.nickSuffix":", ","input.spellcheck":false,"logs":"info","members.width":18,"previews":"off","previews.conversations":{},"sidebar.networks":[],"sidebar.order":[],"sidebar.pinned":[],"theme":"dark","theme.dark":"dark","theme.imported":[],"theme.light":"light","unread.markRead":"latest","unread.muted":[],"unread.quietBots":false},"sequence":9}',
-        event: "changed",
-        id: "9",
-      },
-      { data: "{}", event: "heartbeat" },
-    ];
-
-    const decoded = wire.map((event) => Schema.decodeUnknownSync(UiEvent)(event));
-
-    expect({
-      encoded: decoded.map((event) => Schema.encodeSync(UiEvent)(event)),
-      ids: decoded.map((event) => (event.event === "changed" ? event.id : undefined)),
-      negative: Option.isSome(
-        Schema.decodeOption(UiInForce)({ options: uiDefaults, sequence: -1 })
-      ),
-    }).toStrictEqual({ encoded: wire, ids: [0, 9, undefined], negative: false });
   });
 
   it("carries where a folded step leaves a follower as its event id, and a reset or heartbeat with none", () => {
@@ -676,7 +253,6 @@ describe("the contract", () => {
         id: { _tag: "Unknown" },
         kind: "Privmsg",
         live: true,
-        nicks: [{ end: 2, start: 0 }],
         ours: null,
         prefix: null,
         sender: "pal",

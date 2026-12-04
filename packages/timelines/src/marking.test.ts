@@ -1,6 +1,6 @@
 /**
  * A Timeline marked by its id, by a Change no Client steps: folded as a Client's Read
- * Marker or close is, for a Timeline the directory holds, and told to the store by its id
+ * Marker is, for a Timeline the directory holds, and told to the store by its id
  * for one it does not, a detached one or a removed Network's.
  */
 import { Instant, MessageId } from "@iirc/client";
@@ -39,7 +39,6 @@ const message = (where: readonly Where[]): News => ({
   id: { _tag: "Known", at: t0, from: "ircd", value: MessageId.make(`m${where.length}`) },
   kind: "Privmsg",
   live: true,
-  nicks: [],
   ours: undefined,
   prefix: undefined,
   self: false,
@@ -66,13 +65,6 @@ const read = (sequence: number, timeline: TimelineId, at: Instant): Marking => (
   timeline,
 });
 
-const close = (sequence: number, timeline: TimelineId): Marking => ({
-  _tag: "TimelineClosed",
-  network: "libera",
-  sequence,
-  timeline,
-});
-
 /**
  * Folds steps and markings in order, as the projector does.
  * @param each - Each step or marking.
@@ -94,8 +86,8 @@ const fold = (each: readonly (Happened | Marking)[]) => {
 
 const marks = (changes: readonly Change[], from = 0) =>
   changes.flatMap((change) =>
-    change.sequence > from && (change._tag === "ReadMarker" || change._tag === "Closed")
-      ? [[change._tag, change.timeline, change._tag === "ReadMarker" ? change.read : undefined]]
+    change.sequence > from && change._tag === "ReadMarker"
+      ? [[change._tag, change.timeline, change.read]]
       : []
   );
 
@@ -189,31 +181,5 @@ describe("a Timeline marked read by its id", () => {
       { _tag: "ReadMarker", network: "libera", read: later(5), sequence: 4, timeline: own },
     ]);
     expect(directory.networks.has("libera")).toBeFalsy();
-  });
-});
-
-describe("a Timeline closed by its id", () => {
-  it("is closed as a Client's close closes it, but never the Network's own", () => {
-    const { changes, directory } = fold([
-      happened(1, [message([channel("#iirc")])]),
-      close(2, iirc),
-      close(3, own),
-    ]);
-
-    expect(marks(changes)).toStrictEqual([["Closed", iirc, undefined]]);
-    expect(directory.networks.get("libera")?.last.sequence).toBe(1);
-  });
-
-  it("is told to the store by id for a removed Network's, never its own, and opens nothing", () => {
-    const { changes } = fold([
-      happened(1, [message([channel("#iirc")])]),
-      happened(2, [{ _tag: "NetworkRemoved", keep: true }]),
-      close(3, iirc),
-      close(4, own),
-    ]);
-
-    expect(changes.filter(({ sequence }) => sequence > 2)).toStrictEqual([
-      { _tag: "Closed", network: "libera", sequence: 3, timeline: iirc },
-    ]);
   });
 });

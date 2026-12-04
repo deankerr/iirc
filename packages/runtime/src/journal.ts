@@ -41,41 +41,19 @@ export type Sequence = typeof Sequence.Type;
  * Options are each the whole value of one option, so applying one twice is applying it
  * once and the latest for an option wins (ADR 0015):
  *
- * - `UiSet`: an option under `ui` set to a value, by its name under `ui`, such as `time`.
- * - `UiUnset`: an option under `ui` back to its default.
- * - `OptionSet`: an option under another root set to a value, by its full name, such as
- *   `storage.s3.bucket`.
- * - `OptionUnset`: an option under another root back to its default, or to none.
+ * - `OptionSet`: an option set to a value, by its full name, such as `storage.s3.bucket`.
+ * - `OptionUnset`: an option back to its default, or to none.
  *
  * A Timeline no Client can name, a detached Direct Message Timeline or one a removed
  * Network kept, is marked by a Change keyed by its id and the Network it is one of, which
  * the Timelines projection folds and no Client steps (ADR 0018):
  *
  * - `TimelineRead`: the Owner has read the Timeline up to the instant `read`.
- * - `TimelineClosed`: the Owner closed the Timeline.
- *
- * `Uploaded`, `Renamed` and `Deleted` are no longer written: an Upload is a row the uploads
- * package keeps (ADR 0026). A Journal made before that still holds them, so they decode, and
- * nothing folds them.
  */
 export const Change = Schema.TaggedUnion({
-  Deleted: { at: Instant, id: Schema.String, why: Schema.Literals(["owner", "expired"]) },
   OptionSet: { option: Schema.String, value: Schema.Json },
   OptionUnset: { option: Schema.String },
-  Renamed: { at: Instant, id: Schema.String, name: Schema.String, safeName: Schema.String },
-  TimelineClosed: { network: NetworkId, timeline: Schema.String },
   TimelineRead: { network: NetworkId, read: Instant, timeline: Schema.String },
-  UiSet: { option: Schema.String, value: Schema.Json },
-  UiUnset: { option: Schema.String },
-  Uploaded: {
-    at: Instant,
-    hash: Schema.String,
-    id: Schema.String,
-    name: Schema.optionalKey(Schema.String),
-    safeName: Schema.String,
-    size: Schema.Int,
-    type: Schema.String,
-  },
 });
 
 /** The decoded form of {@link Change}. */

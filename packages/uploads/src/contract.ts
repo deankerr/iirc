@@ -197,14 +197,29 @@ export class UploadTooLarge extends Schema.TaggedError<
 >()("UploadTooLarge", { maxSize: Bytes }, { httpApiStatus: 413 }) {}
 
 /**
- * The file is one iirc will not host, as `reason` says in words the Owner can act on, such
- * as an image format most browsers cannot show. Nothing was kept, and sending the same
- * bytes again is refused again: a 422.
+ * Why a file is one iirc will not host: `Empty`, it has no bytes, `UnsupportedType`, it is of
+ * a media type iirc neither hosts nor converts, `TooManyPixels`, an image of more than
+ * `maxPixels`, or `Unreadable`, an image its decoder cannot read. A Frontend says each in
+ * its own words.
+ */
+export const UploadRefusal = Schema.TaggedUnion({
+  Empty: {},
+  TooManyPixels: { maxPixels: Schema.Int },
+  Unreadable: {},
+  UnsupportedType: { type: Schema.String },
+});
+
+/** The decoded form of {@link UploadRefusal}. */
+export type UploadRefusal = typeof UploadRefusal.Type;
+
+/**
+ * The file is one iirc will not host, as `reason` says. Nothing was kept, and sending the
+ * same bytes again is refused again: a 422.
  */
 export class UploadRefused extends Schema.TaggedError<
   UploadRefused,
   { readonly brand: unique symbol }
->()("UploadRefused", { reason: Schema.String }, { httpApiStatus: 422 }) {}
+>()("UploadRefused", { reason: UploadRefusal }, { httpApiStatus: 422 }) {}
 
 /** No Upload has this id, or the one that had it was deleted or expired: a 404. */
 export class UnknownUpload extends Schema.TaggedError<

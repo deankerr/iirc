@@ -1,15 +1,9 @@
-/// <reference lib="dom" />
 /**
- * What the end-to-end runs share: running `iirc`, from source or compiled, starting its
- * Daemon on a port the kernel picks, and a page that keeps what the console says.
+ * What the end-to-end runs share: running `iirc`, from source or compiled, and starting its
+ * Daemon on a port the kernel picks.
  *
  * @packageDocumentation
  */
-import { once } from "node:events";
-import { connect } from "node:net";
-
-import type { Browser } from "playwright";
-
 /**
  * Runs `iirc` to its end.
  * @param command - How to run it, such as `["bun", "src/main.ts"]` or a compiled executable.
@@ -29,38 +23,10 @@ export const run = async (command: readonly string[], ...args: readonly string[]
 };
 
 /**
- * Sends one request exactly as written, with no client resolving its path first.
- * @param base - The Daemon's base URL.
- * @param target - The request target, such as `/../secret.txt`.
- * @param accept - What it accepts, `text/html` for a navigation.
- * @returns The whole response, as text.
- */
-export const raw = async (base: string, target: string, accept: string) => {
-  const { hostname, port } = new URL(base);
-  const socket = connect(Number(port), hostname);
-
-  await once(socket, "connect");
-  socket.setEncoding("utf-8");
-  // Written, not ended: a client that half-closes may have its response dropped. The
-  // server closes once it has answered, as `Connection: close` asks.
-  socket.write(
-    `GET ${target} HTTP/1.1\r\nHost: ${hostname}:${port}\r\nAccept: ${accept}\r\nConnection: close\r\n\r\n`
-  );
-
-  let response = "";
-
-  for await (const chunk of socket) {
-    response += String(chunk);
-  }
-
-  return response;
-};
-
-/**
  * Starts `iirc daemon` on a port the kernel picks, and waits until it listens.
  * @param command - How to run `iirc`.
  * @param dataDir - Its data directory.
- * @param args - More arguments, such as `--web`.
+ * @param args - More arguments.
  * @returns Where it listens, and the process.
  */
 export const startDaemon = async (
@@ -94,32 +60,4 @@ export const startDaemon = async (
       return { base: `http://127.0.0.1:${port}`, child };
     }
   }
-};
-
-/**
- * A page that keeps every Content Security Policy violation it meets where the test can
- * read it, and every error the console shows.
- * @param browser - The browser.
- * @returns The page, and the errors.
- */
-export const watchedPage = async (browser: Browser) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const problems: string[] = [];
-
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      const root = document.documentElement;
-
-      root.dataset.cspViolations = `${root.dataset.cspViolations ?? ""}${event.violatedDirective} ${event.blockedURI};`;
-    });
-  });
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      problems.push(message.text());
-    }
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
-
-  return { page, problems };
 };
