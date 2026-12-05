@@ -14,7 +14,10 @@
     "@effect/sql-sqlite-bun": "catalog:",
     "@iirc/api": "workspace:*",
     "@iirc/client": "workspace:*",
+    "@iirc/credentials": "workspace:*",
     "@iirc/journal-sqlite": "workspace:*",
+    "@iirc/kv-file": "workspace:*",
+    "@iirc/module-data": "workspace:*",
     "@iirc/outbox": "workspace:*",
     "@iirc/protocol": "workspace:*",
     "@iirc/runtime": "workspace:*",
@@ -23,7 +26,6 @@
     "@iirc/timelines": "workspace:*",
     "@iirc/transport-bun": "workspace:*",
     "@iirc/uploads": "workspace:*",
-    "@iirc/vault-file": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

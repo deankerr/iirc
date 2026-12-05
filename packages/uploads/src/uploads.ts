@@ -34,7 +34,7 @@ export class Uploads extends Context.Service<
     readonly status: Effect.Effect<UploadsStatus>;
     /**
      * Keeps a file and answers its Upload. The body is run once and read no further than
-     * `uploads.maxSize`. Its type is read from its bytes, and `fileName`, when given, is
+     * `maxSize`. Its type is read from its bytes, and `fileName`, when given, is
      * parsed into the safe name. Whatever the outcome but success, nothing is kept: no row,
      * no file and no thumbnail.
      */

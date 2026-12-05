@@ -140,11 +140,15 @@ describe("the uploads API", () => {
     Effect.gen(function* () {
       expect(yield* Effect.flip(send("a.png", png))).toMatchObject({
         _tag: "UploadsOff",
-        unsetOptions: ["uploads.publicUrl"],
+        unsetCredentials: [],
+        unsetOptions: ["publicUrl"],
       });
     }).pipe(
       Effect.provide(
-        Layer.merge(daemon({ _tag: "Off", unsetOptions: ["uploads.publicUrl"] }), signedIn)
+        Layer.merge(
+          daemon({ _tag: "Off", unsetCredentials: [], unsetOptions: ["publicUrl"] }),
+          signedIn
+        )
       )
     )
   );

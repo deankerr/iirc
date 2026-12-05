@@ -159,7 +159,7 @@ const reasonOf = (cause: Cause.Cause<unknown>): string => {
   const error = Cause.squash(cause);
 
   if (error instanceof UploadsOff) {
-    return `Uploads are off: ${error.unsetOptions.join(", ")} not set.`;
+    return `Uploads are off: ${[...error.unsetOptions, ...error.unsetCredentials].join(", ")} not set.`;
   }
 
   if (error instanceof UploadTooLarge) {
@@ -756,7 +756,11 @@ export const layerUploads: Layer.Layer<
       status: settings.current.pipe(
         Effect.map((now) =>
           now._tag === "Off"
-            ? { _tag: "Off" as const, unsetOptions: now.unsetOptions }
+            ? {
+                _tag: "Off" as const,
+                unsetCredentials: now.unsetCredentials,
+                unsetOptions: now.unsetOptions,
+              }
             : { _tag: "On" as const, maxSize: now.maxSize }
         ),
         Effect.withSpan("uploads.status")
@@ -766,7 +770,10 @@ export const layerUploads: Layer.Layer<
         const now = yield* settings.current;
 
         if (now._tag === "Off") {
-          return yield* new UploadsOff({ unsetOptions: now.unsetOptions });
+          return yield* new UploadsOff({
+            unsetCredentials: now.unsetCredentials,
+            unsetOptions: now.unsetOptions,
+          });
         }
 
         const result = yield* probe;
@@ -791,7 +798,10 @@ export const layerUploads: Layer.Layer<
         const now = yield* settings.current;
 
         if (now._tag === "Off") {
-          return yield* new UploadsOff({ unsetOptions: now.unsetOptions });
+          return yield* new UploadsOff({
+            unsetCredentials: now.unsetCredentials,
+            unsetOptions: now.unsetOptions,
+          });
         }
 
         return yield* keep(now, body, fileName);

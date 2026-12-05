@@ -9,6 +9,8 @@ export { layerLinkListener } from "./link-listener.ts";
 
 export { layerUploads } from "./service.ts";
 
+export { layerUploadSettings } from "./option-settings.ts";
+
 export type { ImageSettings, Settings, SettingsOn, StoreSettings } from "./settings.ts";
 
 export { UploadSettings } from "./settings.ts";

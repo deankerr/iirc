@@ -9,6 +9,17 @@ import { Instant } from "@iirc/client";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
+import { UploadsCredentialName, UploadsOptionName } from "./options.ts";
+
+export {
+  HttpUrl,
+  UploadsCredentialName,
+  UploadsOptionName,
+  UploadsOptions,
+  uploadsCredentials,
+  uploadsScope,
+} from "./options.ts";
+
 /**
  * An Upload's id: 16 lower-case characters of Crockford's base32, 80 random bits, which
  * holds no character a URL would change. It never changes, and its link is found by it.
@@ -62,17 +73,17 @@ const Bytes = Schema.Int.check(
  * An Upload, as a Frontend reads it.
  *
  * `link` and `expiresAt` are worked out at each read from the options in force, so changing
- * `uploads.publicUrl` or `uploads.expireAfter` changes them at once. Everything else is as
+ * `publicUrl` or `expireAfter` changes them at once. Everything else is as
  * stored: `type` and `size` describe the bytes the link serves, after any step replaced
  * what was sent.
  */
 export const Upload = Schema.Struct({
-  /** When it will be deleted, while `uploads.expireAfter` is set. */
+  /** When it will be deleted, while `expireAfter` is set. */
   expiresAt: Schema.optionalKey(Instant),
   /** Whether `GET /api/uploads/{id}/thumbnail` has an image to give. */
   hasThumbnail: Schema.Boolean,
   id: UploadId,
-  /** `<uploads.publicUrl>/<id>/<name>`, which anyone can open. */
+  /** `<publicUrl>/<id>/<name>`, which anyone can open. */
   link: Schema.String,
   name: SafeName,
   size: Bytes,
@@ -141,11 +152,14 @@ export const UploadPage = Schema.Struct({
 export type UploadPage = typeof UploadPage.Type;
 
 /**
- * Whether Uploads are on. `Off` names each option that must be set before they are, and
+ * Whether Uploads are on. `Off` names each option and each secret that must be set before they are, and
  * `On` gives the largest file accepted, so a Frontend can refuse one before sending it.
  */
 export const UploadsStatus = Schema.TaggedUnion({
-  Off: { unsetOptions: Schema.Array(Schema.String) },
+  Off: {
+    unsetCredentials: Schema.Array(UploadsCredentialName),
+    unsetOptions: Schema.Array(UploadsOptionName),
+  },
   On: { maxSize: Bytes },
 });
 
@@ -178,17 +192,20 @@ export const StorageHealth = Schema.Struct({
 export type StorageHealth = typeof StorageHealth.Type;
 
 /**
- * Uploads are off, since `unsetOptions` names options that are not set, so nothing was read
- * or kept. Asking again once they are set succeeds: a 409.
+ * Uploads are off, since `unsetOptions` names options and `unsetCredentials` secrets that
+ * are not set, so nothing was read or kept. Asking again once they are set succeeds: a 409.
  */
 export class UploadsOff extends Schema.TaggedError<UploadsOff, { readonly brand: unique symbol }>()(
   "UploadsOff",
-  { unsetOptions: Schema.Array(Schema.String) },
+  {
+    unsetCredentials: Schema.Array(UploadsCredentialName),
+    unsetOptions: Schema.Array(UploadsOptionName),
+  },
   { httpApiStatus: 409 }
 ) {}
 
 /**
- * The body passed `maxSize` bytes, `uploads.maxSize` when it began, so it was cut off there
+ * The body passed `maxSize` bytes, `maxSize` when it began, so it was cut off there
  * and nothing was kept: a 413.
  */
 export class UploadTooLarge extends Schema.TaggedError<

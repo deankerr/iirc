@@ -218,8 +218,8 @@ describe("the compiled iirc", () => {
 
       try {
         const set = async (option: string, value: string | number) => {
-          const response = await fetch(`${base}/api/options/${option}`, {
-            body: JSON.stringify({ value }),
+          const response = await fetch(`${base}/api/data/uploads/${option}`, {
+            body: JSON.stringify(value),
             headers: { ...authorization, "content-type": "application/json" },
             method: "PUT",
           });
@@ -228,10 +228,10 @@ describe("the compiled iirc", () => {
         };
 
         const options = await Promise.all([
-          set("uploads.listen", new URL(listener).host),
-          set("uploads.publicUrl", listener),
-          set("uploads.maxSize", 200_000_000),
-          set("uploads.expireAfter", 1),
+          set("listen", new URL(listener).host),
+          set("publicUrl", listener),
+          set("maxSize", 200_000_000),
+          set("expireAfter", 1),
         ]);
 
         const bytes = new TextEncoder().encode("hello from iirc, kept on disk");
@@ -266,7 +266,7 @@ describe("the compiled iirc", () => {
 
         const ranged = await fetch(upload.link, { headers: { range: "bytes=6-9" } });
 
-        // Past the 128 MiB Bun refuses a body by default, though under `uploads.maxSize`.
+        // Past the 128 MiB Bun refuses a body by default, though under Uploads' `maxSize`.
         const large = await fetch(`${base}/api/uploads`, {
           body: new Uint8Array(130 * 1024 * 1024),
           headers: authorization,
@@ -337,7 +337,7 @@ describe("the compiled iirc", () => {
           link: `${listener}/${upload.id}/my-notes.txt`,
           nosniff: "nosniff",
           onDisk: bytes,
-          options: [200, 200, 200, 200],
+          options: [204, 204, 204, 204],
           range: { body: "from", status: 206 },
           renamed: 200,
           storage: {

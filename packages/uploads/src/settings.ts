@@ -1,11 +1,13 @@
 /**
- * What the uploads service is told by whoever composes it. The Daemon provides this from
- * its options and its Vault, so this package imports neither.
+ * The settings Uploads run under, which every part of this package reads and none works
+ * out.
  *
  * @packageDocumentation
  */
 import { Context } from "effect";
 import type { Duration, Effect, Option, Redacted, Stream } from "effect";
+
+import type { UploadsCredentialName, UploadsOptionName } from "./options.ts";
 
 /** Where the upload store keeps bytes. */
 export type StoreSettings =
@@ -43,11 +45,16 @@ export interface SettingsOn {
 }
 
 /**
- * The settings in force. `Off` names each option that must be set before Uploads are on.
+ * The settings in force. `Off` names each option and each Credential that must be set before
+ * Uploads are on.
  * `On` is complete, so no reader checks for a missing value.
  */
 export type Settings =
-  | { readonly _tag: "Off"; readonly unsetOptions: readonly string[] }
+  | {
+      readonly _tag: "Off";
+      readonly unsetCredentials: readonly UploadsCredentialName[];
+      readonly unsetOptions: readonly UploadsOptionName[];
+    }
   | SettingsOn;
 
 /** The settings Uploads run under, and each change to them. */

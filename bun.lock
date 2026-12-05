@@ -61,6 +61,18 @@
         "vitest": "catalog:",
       },
     },
+    "packages/credentials": {
+      "name": "@iirc/credentials",
+      "version": "0.0.0",
+      "dependencies": {
+        "@iirc/module-data": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/daemon": {
       "name": "@iirc/daemon",
       "version": "0.0.0",
@@ -69,7 +81,10 @@
         "@effect/sql-sqlite-bun": "catalog:",
         "@iirc/api": "workspace:*",
         "@iirc/client": "workspace:*",
+        "@iirc/credentials": "workspace:*",
         "@iirc/journal-sqlite": "workspace:*",
+        "@iirc/kv-file": "workspace:*",
+        "@iirc/module-data": "workspace:*",
         "@iirc/outbox": "workspace:*",
         "@iirc/protocol": "workspace:*",
         "@iirc/runtime": "workspace:*",
@@ -78,7 +93,6 @@
         "@iirc/timelines": "workspace:*",
         "@iirc/transport-bun": "workspace:*",
         "@iirc/uploads": "workspace:*",
-        "@iirc/vault-file": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -96,6 +110,28 @@
       },
       "devDependencies": {
         "@iirc/client": "workspace:*",
+        "vitest": "catalog:",
+      },
+    },
+    "packages/kv-file": {
+      "name": "@iirc/kv-file",
+      "version": "0.0.0",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "vitest": "catalog:",
+      },
+    },
+    "packages/module-data": {
+      "name": "@iirc/module-data",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
         "vitest": "catalog:",
       },
     },
@@ -195,23 +231,12 @@
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
         "@iirc/client": "workspace:*",
+        "@iirc/credentials": "workspace:*",
+        "@iirc/module-data": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/vitest": "catalog:",
-        "vitest": "catalog:",
-      },
-    },
-    "packages/vault-file": {
-      "name": "@iirc/vault-file",
-      "version": "0.0.0",
-      "dependencies": {
-        "@effect/platform-bun": "catalog:",
-        "@iirc/protocol": "workspace:*",
-        "@iirc/runtime": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
         "vitest": "catalog:",
       },
     },
@@ -306,9 +331,15 @@
 
     "@iirc/client": ["@iirc/client@workspace:packages/client"],
 
+    "@iirc/credentials": ["@iirc/credentials@workspace:packages/credentials"],
+
     "@iirc/daemon": ["@iirc/daemon@workspace:packages/daemon"],
 
     "@iirc/journal-sqlite": ["@iirc/journal-sqlite@workspace:packages/journal-sqlite"],
+
+    "@iirc/kv-file": ["@iirc/kv-file@workspace:packages/kv-file"],
+
+    "@iirc/module-data": ["@iirc/module-data@workspace:packages/module-data"],
 
     "@iirc/outbox": ["@iirc/outbox@workspace:packages/outbox"],
 
@@ -325,8 +356,6 @@
     "@iirc/transport-bun": ["@iirc/transport-bun@workspace:packages/transport-bun"],
 
     "@iirc/uploads": ["@iirc/uploads@workspace:packages/uploads"],
-
-    "@iirc/vault-file": ["@iirc/vault-file@workspace:packages/vault-file"],
 
     "@jridgewell/resolve-uri": ["@jridgewell/resolve-uri@3.1.2", "", {}, "sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw=="],
 

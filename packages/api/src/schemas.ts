@@ -25,7 +25,6 @@ import {
   TimerId,
 } from "@iirc/client";
 import type { Input } from "@iirc/client";
-import { CredentialName } from "@iirc/protocol/line";
 import type { UnparseableReason } from "@iirc/protocol/line";
 import { IgnoreMask } from "@iirc/protocol/mask";
 import { SearchText, TimelineId, cursorOf, parseCursor, unreadCap } from "@iirc/timelines";
@@ -114,16 +113,6 @@ export const CallerIntent = Schema.String.check(
     message: "must be 1 to 128 letters, digits, `.`, `_`, `~`, or `-`, and not `.` or `..`",
   })
 ).pipe(Schema.brand("IntentId"));
-
-/**
- * A Credential's name in a path: 1 to 64 letters, digits, `.`, `_`, or `-`, starting with
- * a letter or digit.
- */
-export const CredentialPathName = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u, {
-    message: "must be 1 to 64 letters, digits, `.`, `_`, or `-`, starting with a letter or digit",
-  })
-).pipe(Schema.brand("CredentialName"));
 
 /** Text the Owner says, which no IRC Line can carry with a line break or NUL in it. */
 const SayText = Schema.String.check(
@@ -288,14 +277,6 @@ export const TimelineReadRequest = Schema.Struct({ read: Instant });
 
 /** The decoded form of {@link TimelineReadRequest}. */
 export type TimelineReadRequest = typeof TimelineReadRequest.Type;
-
-/** A Credential's value, `Redacted` from the moment it is decoded, and never sent back. */
-export const CredentialValue = Schema.Struct({
-  value: Schema.RedactedFromValue(Schema.String.check(Schema.isNonEmpty())),
-});
-
-/** The names of the Credentials held, never their values. */
-export const CredentialNames = Schema.Struct({ names: Schema.Array(CredentialName) });
 
 /** The sequence an Owner input was journaled at. */
 export const Journaled = Schema.Struct({ sequence: Sequence });

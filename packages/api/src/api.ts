@@ -43,9 +43,6 @@ import {
   CallerIntent,
   ChannelHeader,
   ConfigurationInForce,
-  CredentialNames,
-  CredentialPathName,
-  CredentialValue,
   IfSequence,
   Journaled,
   Knowledge,
@@ -272,7 +269,7 @@ export class TimelinesGroup extends HttpApiGroup.make("timelines")
 const OptionQuery = { ifSequence: Schema.optionalKey(IfSequence) };
 
 /**
- * The Owner's options, each by its full name, such as `storage.s3.bucket`: read whole, set
+ * The Owner's options, each by its full name, such as `away.after`: read whole, set
  * or unset one at a time, made from the options read, and followed as Server-Sent Events,
  * the options whole each time they change.
  */
@@ -316,24 +313,6 @@ export class TailGroup extends HttpApiGroup.make("tail")
   )
   .middleware(Authorization) {}
 
-/** Credentials, by name. A value goes in, and only names come out. */
-export class CredentialsGroup extends HttpApiGroup.make("credentials")
-  .add(
-    HttpApiEndpoint.get("list", "/credentials", { error: VaultFailed, success: CredentialNames }),
-    HttpApiEndpoint.put("set", "/credentials/:name", {
-      error: VaultFailed,
-      params: { name: CredentialPathName },
-      payload: CredentialValue,
-      success: HttpApiSchema.NoContent,
-    }),
-    HttpApiEndpoint.delete("delete", "/credentials/:name", {
-      error: VaultFailed,
-      params: { name: CredentialPathName },
-      success: HttpApiSchema.NoContent,
-    })
-  )
-  .middleware(Authorization) {}
-
 /**
  * Whether the Daemon is well, for a health check or a service manager on its machine,
  * with no key, since it says nothing a Frontend reads but that a part stopped.
@@ -350,7 +329,6 @@ export class DaemonApi extends HttpApi.make("iirc")
   .add(TimelinesGroup)
   .add(OptionsGroup)
   .add(UploadsGroup.middleware(Authorization))
-  .add(CredentialsGroup)
   .add(TailGroup)
   .middleware(RequestValidation)
   .annotate(HttpApi.PayloadParseOptions, requestParseOptions)

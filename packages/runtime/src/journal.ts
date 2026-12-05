@@ -41,7 +41,7 @@ export type Sequence = typeof Sequence.Type;
  * Options are each the whole value of one option, so applying one twice is applying it
  * once and the latest for an option wins (ADR 0015):
  *
- * - `OptionSet`: an option set to a value, by its full name, such as `storage.s3.bucket`.
+ * - `OptionSet`: an option set to a value, by its full name, such as `away.after`.
  * - `OptionUnset`: an option back to its default, or to none.
  *
  * A Timeline no Client can name, a detached Direct Message Timeline or one a removed

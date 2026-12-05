@@ -42,11 +42,14 @@ import type {
   WindowQuery,
 } from "@iirc/api";
 import { IntentId } from "@iirc/client";
+import { credentialsHandlers } from "@iirc/credentials";
+import { CredentialsGroup } from "@iirc/credentials/contract";
+import { moduleDataHandlers } from "@iirc/module-data";
+import { ModuleDataGroup } from "@iirc/module-data/contract";
 import { Runtime } from "@iirc/runtime";
 import type { NetworkStopped as RuntimeNetworkStopped } from "@iirc/runtime";
 import { NetworkId, Sequence } from "@iirc/runtime/journal";
 import type { Journal, JournalFailed as RuntimeJournalFailed } from "@iirc/runtime/journal";
-import { Vault } from "@iirc/runtime/vault";
 import type { VaultFailed as RuntimeVaultFailed } from "@iirc/runtime/vault";
 import { TimelineStore } from "@iirc/timeline-store";
 import type { Anchor, Changed, TimelineStoreFailed, Window } from "@iirc/timeline-store";
@@ -74,7 +77,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
+import { HttpApi, HttpApiBuilder, HttpApiMiddleware } from "effect/http-api";
 
 import { Following } from "./away-when-closed.ts";
 import { ApiKeys } from "./keys.ts";
@@ -1019,36 +1022,6 @@ const tail = HttpApiBuilder.group(
   })
 );
 
-// A value arrives `Redacted` and goes straight to the Vault, and nothing comes back but
-// names.
-const credentials = HttpApiBuilder.group(
-  DaemonApi,
-  "credentials",
-  Effect.fn(function* (handlers) {
-    const vault = yield* Vault;
-
-    return handlers
-      .handle("list", () =>
-        vault.names.pipe(
-          Effect.map((names) => ({ names: [...names].toSorted() })),
-          Effect.mapError(vaultFailed)
-        )
-      )
-      .handle("set", ({ params, payload }) =>
-        vault.hold(params.name, payload.value).pipe(
-          Effect.tap(() => Effect.logInfo("Saved credential", { credential: params.name })),
-          Effect.mapError(vaultFailed)
-        )
-      )
-      .handle("delete", ({ params }) =>
-        vault.forget(params.name).pipe(
-          Effect.tap(() => Effect.logInfo("Deleted credential", { credential: params.name })),
-          Effect.mapError(vaultFailed)
-        )
-      );
-  })
-);
-
 /**
  * Whether a request is an upload, whose body only its handler reads.
  * @param request - The request.
@@ -1065,7 +1038,7 @@ const isUpload = (request: HttpServerRequest.HttpServerRequest) =>
 const about = (id: UploadId) => ({ attributes: { "upload.id": id } });
 
 // An upload's body is read by its handler alone, as a stream, which no limit but
-// `uploads.maxSize` bounds. An upload in flight when the Daemon begins to stop is cut off,
+// Uploads' `maxSize` bounds. An upload in flight when the Daemon begins to stop is cut off,
 // so it never holds up serving's stop. Each request is a span of its own inside the one
 // the server makes, named for what it does and carrying the Upload it is about.
 const uploads = HttpApiBuilder.group(
@@ -1215,7 +1188,7 @@ const servedUnavailable = HttpRouter.middleware(
 
 /**
  * The handler groups, with the key check and request validation, needing the Runtime, the
- * Vault, the Timeline store and its projector, the options, the count of Frontends open,
+ * Timeline store and its projector, the options, the count of Frontends open,
  * the Tail, and the keys.
  */
 export const ApiHandlers = Layer.mergeAll(
@@ -1225,13 +1198,55 @@ export const ApiHandlers = Layer.mergeAll(
   timelines,
   options,
   uploads,
-  credentials,
   tail
 ).pipe(Layer.provideMerge(Layer.mergeAll(requestValidation, authorization)));
+
+/**
+ * Module data's API and the Credentials', beside the Daemon's own rather than groups of it,
+ * under the same prefix and asked with the same keys.
+ */
+class DataApi extends HttpApi.make("iirc-data")
+  .add(ModuleDataGroup.middleware(Authorization))
+  .add(CredentialsGroup.middleware(Authorization))
+  .middleware(RequestValidation)
+  .prefix("/api") {}
+
+const DataRoutes = HttpApiBuilder.layer(DataApi).pipe(
+  Layer.provide(
+    HttpApiBuilder.group(DataApi, "data", (handlers) =>
+      moduleDataHandlers.pipe(
+        Effect.map((data) =>
+          handlers
+            .handle("all", data.all)
+            .handle("schemas", data.schemas)
+            .handle("scope", data.scope)
+            .handle("set", data.set)
+            .handle("unset", data.unset)
+        )
+      )
+    )
+  ),
+  // A value arrives `Redacted` and goes straight to the Credentials, and nothing comes back
+  // but names.
+  Layer.provide(
+    HttpApiBuilder.group(DataApi, "credentials", (handlers) =>
+      credentialsHandlers.pipe(
+        Effect.map((credentials) =>
+          handlers
+            .handle("list", credentials.list)
+            .handle("set", credentials.set)
+            .handle("forget", credentials.forget)
+        )
+      )
+    )
+  ),
+  Layer.provide(Layer.mergeAll(requestValidation, authorization))
+);
 
 /** The API, as routes on the enclosing `HttpRouter`, with the body limit. */
 export const ApiRoutes = HttpApiBuilder.layer(DaemonApi).pipe(
   Layer.provide(ApiHandlers),
+  Layer.merge(DataRoutes),
   Layer.merge(bodyLimit),
   Layer.merge(servedUnavailable)
 );

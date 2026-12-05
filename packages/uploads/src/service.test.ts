@@ -247,9 +247,12 @@ describe("an upload that is not kept", () => {
 
       expect(refused).toMatchObject({
         _tag: "UploadsOff",
-        unsetOptions: ["uploads.publicUrl"],
+        unsetCredentials: [],
+        unsetOptions: ["publicUrl"],
       });
-    }).pipe(Effect.provide(service({ _tag: "Off", unsetOptions: ["uploads.publicUrl"] })))
+    }).pipe(
+      Effect.provide(service({ _tag: "Off", unsetCredentials: [], unsetOptions: ["publicUrl"] }))
+    )
   );
 });
 
@@ -1134,8 +1137,10 @@ describe("the storage read", () => {
       const uploads = yield* Uploads;
 
       expect(yield* Effect.flip(uploads.storage)).toStrictEqual(
-        new UploadsOff({ unsetOptions: ["uploads.publicUrl"] })
+        new UploadsOff({ unsetCredentials: [], unsetOptions: ["publicUrl"] })
       );
-    }).pipe(Effect.provide(service({ _tag: "Off", unsetOptions: ["uploads.publicUrl"] })))
+    }).pipe(
+      Effect.provide(service({ _tag: "Off", unsetCredentials: [], unsetOptions: ["publicUrl"] }))
+    )
   );
 });

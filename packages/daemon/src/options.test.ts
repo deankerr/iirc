@@ -33,50 +33,42 @@ const fold = (changes: readonly Change[]) => {
   return ownerInForceOf(held);
 };
 
-describe("folding the options under away, storage, and uploads", () => {
+describe("folding the options under away and telemetry", () => {
   it("takes the latest Change of each option, and an unset back to its default or to none", () => {
     expect(
       fold([
-        set("storage.s3.bucket", "first"),
-        set("uploads.maxSize", 1024),
-        set("storage.s3.bucket", "second"),
-        set("storage.s3.accessKeyId", "bucket-key"),
-        set("uploads.publicUrl", "https://files.example.com"),
-        unset("uploads.maxSize"),
-        unset("uploads.publicUrl"),
+        set("away.message", "first"),
+        set("away.after", 30),
+        set("away.message", "second"),
+        set("telemetry.otlp.endpoint", "http://127.0.0.1:4318"),
+        unset("away.after"),
+        unset("telemetry.otlp.endpoint"),
       ])
     ).toStrictEqual({
-      options: {
-        "storage.s3.accessKeyId": "bucket-key",
-        "storage.s3.bucket": "second",
-        "storage.type": "disk",
-        "uploads.images.maxEdge": 2560,
-        "uploads.images.process": true,
-        "uploads.maxSize": 100_000_000,
-      },
-      sequence: 7,
+      options: { "away.message": "second" },
+      sequence: 6,
     });
   });
 
   it("changes no option for a Change it cannot read, though its sequence is the last", () => {
     expect(
       fold([
-        set("uploads.maxSize", 2048),
-        set("uploads.maxSize", 0),
-        set("uploads.maxSize", 1.5),
-        set("uploads.publicUrl", "ftp://files.example.com"),
-        set("storage.s3.bucket", "Not A Bucket"),
-        set("storage.s3.colour", "blue"),
+        set("away.after", 30),
+        set("away.after", 0),
+        set("away.after", 1.5),
+        set("telemetry.otlp.endpoint", "ftp://collector.example.com"),
+        set("away.message", ""),
+        set("away.colour", "blue"),
         unset("nope"),
       ])
     ).toStrictEqual({
-      options: { ...ownerDefaults, "uploads.maxSize": 2048 },
+      options: { ...ownerDefaults, "away.after": 30 },
       sequence: 7,
     });
   });
 });
 
-describe("the options under away, storage, and uploads, kept", () => {
+describe("the options under away and telemetry, kept", () => {
   it("folds them again from the Journal on a restart, past every Network's Entries and a Change it does not fold", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
@@ -93,7 +85,7 @@ describe("the options under away, storage, and uploads, kept", () => {
         const first = yield* Effect.gen(function* () {
           const options = yield* OwnerConfiguration;
 
-          yield* options.change(set("storage.s3.bucket", "uploads"), 0);
+          yield* options.change(set("away.message", "Gone"), 0);
           yield* journal.append(retry);
           yield* journal.append({
             _tag: "Change",
@@ -104,14 +96,10 @@ describe("the options under away, storage, and uploads, kept", () => {
               timeline: "one",
             },
           });
-          yield* options.change(set("storage.s3.secretAccessKey", "bucket-secret"), 1);
-          const stale = yield* options.change(unset("storage.s3.bucket"), 1).pipe(Effect.flip);
+          yield* options.change(set("away.after", 30), 1);
+          const stale = yield* options.change(unset("away.message"), 1).pipe(Effect.flip);
 
-          return {
-            credentials: yield* options.credentialsNamed,
-            inForce: yield* options.inForce,
-            stale,
-          };
+          return { inForce: yield* options.inForce, stale };
         }).pipe(Effect.provide(owner));
 
         const again = yield* OwnerConfiguration.use((options) => options.inForce).pipe(
@@ -123,21 +111,13 @@ describe("the options under away, storage, and uploads, kept", () => {
     );
 
     const inForce = {
-      options: {
-        "storage.s3.bucket": "uploads",
-        "storage.s3.secretAccessKey": "bucket-secret",
-        ...ownerDefaults,
-      },
+      options: { "away.after": 30, "away.message": "Gone", ...ownerDefaults },
       sequence: 4,
     };
 
     expect(result).toStrictEqual({
       again: inForce,
-      first: {
-        credentials: new Set(["bucket-secret"]),
-        inForce,
-        stale: new OptionsChangedSince({ sequence: 4 }),
-      },
+      first: { inForce, stale: new OptionsChangedSince({ sequence: 4 }) },
     });
   });
 });

@@ -8,14 +8,16 @@
 import { BunFileSystem, BunHttpServer, BunPath } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { client } from "@iirc/client";
+import { Credentials, layerCredentials } from "@iirc/credentials";
 import { layerSqliteJournal } from "@iirc/journal-sqlite";
+import { layerBun as layerKvFile } from "@iirc/kv-file";
+import { ModuleData, layerModuleData } from "@iirc/module-data";
 import type { Pacing } from "@iirc/outbox";
 import { layerRuntime } from "@iirc/runtime";
 import { layerSqliteTimelineStore } from "@iirc/timeline-store-sqlite";
 import { layer as layerTransport } from "@iirc/transport-bun";
 import type { BunTransportOptions } from "@iirc/transport-bun";
-import { layerLinkListener, layerStore, layerUploads } from "@iirc/uploads";
-import { layerBun as layerVault } from "@iirc/vault-file";
+import { layerLinkListener, layerStore, layerUploadSettings, layerUploads } from "@iirc/uploads";
 import {
   Context,
   Duration,
@@ -36,11 +38,11 @@ import { layerAwayWhenClosed } from "./away-when-closed.ts";
 import { ApiRoutes, Heartbeat, Stopping } from "./handlers.ts";
 import { ApiKeys } from "./keys.ts";
 import { DataDirectoryFailed, holdDataDirectory } from "./lock.ts";
-import { OwnerConfiguration, layerOwnerConfiguration } from "./options.ts";
+import { layerOwnerConfiguration } from "./options.ts";
 import { layerProjector } from "./projector.ts";
 import { layerTailLogging } from "./tail.ts";
 import { layerTraceExport, layerTracer } from "./telemetry.ts";
-import { layerUploadSettings } from "./upload-settings.ts";
+import { layerVault } from "./vault.ts";
 
 /** iirc's version, which `iirc --version` prints and the Daemon logs as it starts. */
 export const version = "0.0.0";
@@ -83,7 +85,7 @@ const gracefulShutdownTimeout = Duration.millis(500);
 
 /**
  * No limit of Bun's on a request's body, whose own of 128 MiB would refuse an upload
- * `uploads.maxSize` allows, unread and unlogged. An upload is bounded by that option as it
+ * Uploads' `maxSize` allows, unread and unlogged. An upload is bounded by that option as it
  * is read, and every other body by `maxBodySize` in `handlers.ts`.
  */
 const maxRequestBodySize = Number.MAX_SAFE_INTEGER;
@@ -151,8 +153,7 @@ const secureRandom: Random.Random = {
 
 /**
  * The Runtime in a Scope of its own, which {@link StopRuntime} closes, so the Daemon can
- * stop it before serving stops. It spares the Credentials the Owner's options name when it
- * forgets a removed Network's, so it needs those options, folded before it starts.
+ * stop it before serving stops.
  * @param options - The pacing, and how long endings may take.
  * @returns The Layer.
  */
@@ -164,12 +165,9 @@ const runtimeFirstToStop = (options: DaemonOptions) =>
 
       yield* Effect.addFinalizer(() => close);
 
-      const owner = yield* OwnerConfiguration;
-
       const runtime = layerRuntime(client, {
         hangupDrain: options.hangupDrain,
         pacing: options.pacing,
-        spared: owner.spared,
         stopTimeout: options.stopTimeout,
       });
 
@@ -182,18 +180,39 @@ const runtimeFirstToStop = (options: DaemonOptions) =>
   );
 
 /**
- * Everything but the API's HTTP: the data directory held, the Journal, the Vault, the
- * Transport, the Runtime, the Timeline store and its projector, the uploads package and its
- * link listener, and the keys. Each is opened only once the directory is held.
+ * Everything but the API's HTTP: the data directory held, the Journal, the Credentials and
+ * the Vault over them, the module data, the Transport, the Runtime, the Timeline store and
+ * its projector, the uploads package and its link listener, and the keys. Each is opened only once the directory is held.
  * @param options - The data directory and the Transport's options.
  * @returns The core.
  */
 const layerCore = (options: DaemonOptions) => {
   const { dataDir } = options;
 
+  // The Credentials and the module data are a file each, written whole and readable by the
+  // Owner alone. One that cannot be read stops the Daemon as the data directory failing
+  // does. Each is given its store here, since both ask for the one `KeyValueStore`.
+  const credentials = layerCredentials.pipe(
+    Layer.provide(layerKvFile(`${dataDir}/credentials.json`, "text")),
+    Layer.catch((error) =>
+      Layer.effect(Credentials)(
+        Effect.fail(new DataDirectoryFailed({ dataDir, reason: error.message }))
+      )
+    )
+  );
+
+  const data = layerModuleData.pipe(
+    Layer.provide(layerKvFile(`${dataDir}/data.json`, "json")),
+    Layer.catch((error) =>
+      Layer.effect(ModuleData)(
+        Effect.fail(new DataDirectoryFailed({ dataDir, reason: error.message }))
+      )
+    )
+  );
+
   const ports = Layer.mergeAll(
     layerSqliteJournal(`${dataDir}/journal.sqlite`),
-    layerVault(`${dataDir}/credentials.json`),
+    layerVault,
     layerTransport(options.transport)
   );
 
@@ -220,8 +239,8 @@ const layerCore = (options: DaemonOptions) => {
   );
 
   // The Uploads keep a row each in a database of their own and their bytes in a directory
-  // beside it, under the settings the options give, and the link listener follows the
-  // settings, binding while Uploads are on and it has an address.
+  // beside it, under the settings their options and Credentials give, and the link listener
+  // follows the settings, binding while Uploads are on and it has an address.
   const uploads = layerLinkListener.pipe(
     Layer.provideMerge(layerUploads),
     Layer.provide(
@@ -233,13 +252,11 @@ const layerCore = (options: DaemonOptions) => {
     // An Upload's id is drawn from the platform's secure source, since it is all that keeps
     // a link from being guessed.
     Layer.provide(platform),
-    Layer.provideMerge(layerUploadSettings(dataDir))
+    Layer.provideMerge(layerUploadSettings(`${dataDir}/uploads`))
   );
 
   // The aways marked when no Frontend is open are folded from the Journal, beside the
-  // Runtime. The options are folded before the Runtime starts, since it spares the
-  // Credentials they name, even as it finishes a removal cut short, and the Uploads'
-  // settings read them.
+  // Runtime, and read the options, which are folded from it too.
   const owned = Layer.mergeAll(timelines, uploads, layerAwayWhenClosed);
 
   const runtime = runtimeFirstToStop(options).pipe(
@@ -253,7 +270,10 @@ const layerCore = (options: DaemonOptions) => {
   );
 
   return Layer.mergeAll(
-    Layer.merge(owned, traces).pipe(Layer.provideMerge(runtime)),
+    Layer.merge(owned, traces).pipe(
+      Layer.provideMerge(runtime),
+      Layer.provideMerge(Layer.merge(data, credentials))
+    ),
     access,
     heartbeat,
     layerStopping

@@ -38,11 +38,9 @@ describe("the contract", () => {
     const guarded = routes.filter(({ route }) => !open(route));
 
     expect(routes.map(({ route }) => route).toSorted()).toStrictEqual([
-      "DELETE /api/credentials/{name}",
       "DELETE /api/networks/{network}",
       "DELETE /api/options/{option}",
       "DELETE /api/uploads/{id}",
-      "GET /api/credentials",
       "GET /api/health",
       "GET /api/networks",
       "GET /api/networks/{network}/at/{sequence}",
@@ -77,7 +75,6 @@ describe("the contract", () => {
       "POST /api/networks/{network}/say",
       "POST /api/timelines/{timeline}/read",
       "POST /api/uploads",
-      "PUT /api/credentials/{name}",
       "PUT /api/networks/{network}",
       "PUT /api/options/{option}",
     ]);
