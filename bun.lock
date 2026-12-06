@@ -100,6 +100,19 @@
         "vitest": "catalog:",
       },
     },
+    "packages/irc": {
+      "name": "@iirc/irc",
+      "version": "0.0.0",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "fast-check": "4.10.2",
+        "vitest": "catalog:",
+      },
+    },
     "packages/journal-sqlite": {
       "name": "@iirc/journal-sqlite",
       "version": "0.0.0",
@@ -334,6 +347,8 @@
     "@iirc/credentials": ["@iirc/credentials@workspace:packages/credentials"],
 
     "@iirc/daemon": ["@iirc/daemon@workspace:packages/daemon"],
+
+    "@iirc/irc": ["@iirc/irc@workspace:packages/irc"],
 
     "@iirc/journal-sqlite": ["@iirc/journal-sqlite@workspace:packages/journal-sqlite"],
 

@@ -1,0 +1,25 @@
+{
+  "name": "@iirc/irc",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bun": "./src/bun/index.ts",
+    "./helpers/formatting": "./src/helpers/formatting.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "bench:scale": "bun scripts/scale.ts",
+    "test": "bun --bun vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "fast-check": "4.10.2",
+    "vitest": "catalog:"
+  }
+}

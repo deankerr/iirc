@@ -107,6 +107,7 @@ const throughPorts =
   "The Runtime reaches the world through its ports, time through Effect's Clock, and randomness through Effect's Random.";
 
 const toNothing = ours([], "`@iirc/protocol` depends on no other package of ours.");
+const ircAlone = ours([], "`@iirc/irc` depends on no other package of ours.");
 const toProtocol = ours(["@iirc/protocol/*"], "`@iirc/client` depends only on `@iirc/protocol`.");
 
 const outboxToProtocol = ours(
@@ -209,9 +210,31 @@ const coreFence: OxlintOverride[] = [
     "no-restricted-imports": imports(production, adapters, toClient(production)),
     "no-restricted-properties": noMathRandom(throughPorts),
   })),
+  // `@iirc/irc` holds what the packages above hold, as one module that depends on no other
+  // of ours: its protocol, Client, Outbox and helpers are pure, the rest reaches the world
+  // through the Transport, and only its Bun adapter reaches a socket.
+  ...layer(["packages/irc/src/**"], (production) => ({
+    "no-restricted-globals": globals(throughPorts),
+    "no-restricted-imports": imports(production, adapters, ircAlone),
+    "no-restricted-properties": noMathRandom(throughPorts),
+  })),
+  ...layer(
+    [
+      "packages/irc/src/protocol/**",
+      "packages/irc/src/client/**",
+      "packages/irc/src/outbox/**",
+      "packages/irc/src/helpers/**",
+    ],
+    coreRules(ircAlone)
+  ),
+  ...layer(["packages/irc/src/bun/**"], (production) => ({
+    "no-restricted-globals": "off",
+    "no-restricted-imports": imports(production, ircAlone),
+    "no-restricted-properties": "off",
+  })),
   {
     // Views read `known` alone, so it imports nothing but ids.
-    files: ["packages/client/src/known.ts"],
+    files: ["packages/client/src/known.ts", "packages/irc/src/client/known.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
